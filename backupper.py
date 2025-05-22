@@ -8,6 +8,21 @@ testburn = "NO" # YES / NO
 
 #################################################
 letters = ['C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z']
+
+dependencies = ["7z.exe","ImgBurn.exe","BurnDisk.exe","unzipper.exe"]
+
+def check_dependencies():
+    """
+    Checks for the programm files, GDO needs to do it's work
+    :return: check_state True/False
+    """
+    check_status = True
+    local_files = os.listdir()
+    for dep in dependencies:
+        if dep not in local_files:
+            check_status = False
+            raise Exception(f"{dep} missing in programm folder, operation cannot continue without it. Ending programm.")
+    return check_status
 def get_drives(letters):
     drives = []
     print("getting drives...")
@@ -297,42 +312,46 @@ src = "SteamLibrary/steamapps/common/"  # die beiden Möglichkeiten, wo Steamspi
 home_src = "Program Files (x86)/Steam/steamapps/common/"
 source_folder = ''
 
-drives = get_drives(letters)
-print(drives)
-games = get_games(drives, src, home_src)
-disc_drive_options = letters[len(drives):]
-
-window = tk.Tk()
-label = tk.Label(text="disc backupper")
-
-window.rowconfigure(4, minsize=50, weight=1)
-window.columnconfigure(0, minsize=50, weight=1) # [0,1,2]
-
-if src != '':
-    clicked = tk.StringVar()
-    clicked.set("Steam game")
-    open_button = tk.OptionMenu(window, clicked, *games[0])
-
-    clicked_disc = tk.StringVar()
-    clicked_disc.set("Disc size")
-    disc_button = tk.OptionMenu(window, clicked_disc, *discs)
-
-    clicked_drive = tk.StringVar()
-    clicked_drive.set("Disc drive")
-    drive_button = tk.OptionMenu(window, clicked_drive, *disc_drive_options)
-
-    start_button = tk.Button(master=window, text="START", command=check_drive)
-    output = tk.Label(master=window, text="Choose game and disc size")
+def main():
+    drives = get_drives(letters)
+    print(drives)
+    games = get_games(drives, src, home_src)
+    disc_drive_options = letters[len(drives):]
 
 
+    window = tk.Tk()
+    label = tk.Label(text="disc backupper")
 
-# Elemente im Grid anordnen
-open_button.grid(row=0, column=0)
-disc_button.grid(row=1, column=0)
-drive_button.grid(row=2, column=0)
-start_button.grid(row=3, column=0)
-output.grid(row=4, column=0)
+    window.rowconfigure(4, minsize=50, weight=1)
+    window.columnconfigure(0, minsize=50, weight=1) # [0,1,2]
+
+    if src != '':
+        clicked = tk.StringVar()
+        clicked.set("Steam game")
+        open_button = tk.OptionMenu(window, clicked, *games[0])
+
+        clicked_disc = tk.StringVar()
+        clicked_disc.set("Disc size")
+        disc_button = tk.OptionMenu(window, clicked_disc, *discs)
+
+        clicked_drive = tk.StringVar()
+        clicked_drive.set("Disc drive")
+        drive_button = tk.OptionMenu(window, clicked_drive, *disc_drive_options)
+
+        start_button = tk.Button(master=window, text="START", command=check_drive)
+        output = tk.Label(master=window, text="Choose game and disc size")
 
 
-window.mainloop()
+
+    # Elemente im Grid anordnen
+    open_button.grid(row=0, column=0)
+    disc_button.grid(row=1, column=0)
+    drive_button.grid(row=2, column=0)
+    start_button.grid(row=3, column=0)
+    output.grid(row=4, column=0)
+
+    window.mainloop()
 #####################################
+
+if check_dependencies() == True:
+    main()
