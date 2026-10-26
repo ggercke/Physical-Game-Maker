@@ -1,43 +1,136 @@
+# Game Disk Backupper by Gerrit Gercke
+# version 0.5
+# Original code self developed, now improved and expanded with help of ChatGPT (help annotated in functions)
+#
+
+
+import ctypes
+from ctypes import wintypes
 import shutil
 import subprocess
 import os
 import tkinter as tk
-
+from tkinter import filedialog
+from PIL import Image, ImageTk
 
 testburn = "NO" # YES / NO
 
 #################################################
-letters = ['C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z']
-def get_drives(letters):
-    drives = []
-    print("getting drives...")
-    for drive in letters:
-        if os.path.isdir(drive + ':\\'):
-            drives.append(drive)
-    print("got drives")
-    return drives
+def get_drives():
+    # Listet die im PC installierten Speicher- und optischen Laufwerke auf.
+    # Mithilfe von ChatGPT am 17.10.2026, eigene Version war langsamer
+    harddisk_drives = []
+    optical_drives = []
+    found_drives = ctypes.windll.kernel32.GetLogicalDrives()
+
+    for i in range(26):
+        if found_drives & (1 << i):
+            drive = (chr(ord("A") + i))
+            print(drive)
+            drive_type = ctypes.windll.kernel32.GetDriveTypeW(f"{drive}:\\")
+            if drive_type == 3:
+                harddisk_drives.append(drive)
+            elif drive_type == 5:
+                optical_drives.append(drive)
+
+    return harddisk_drives, optical_drives
 
 def get_games(drives, src, home_src):
+    # optimiert von ChatGPT am 17.10.2026, allerdings nur etwas schneller als mein eigener Code
+    # Sucht installierte Spiele in den angegebenen Ordnern
     folders = []
     folder_path = []
 
-    for drive in drives:
-        path = os.path.join(drive + ":/",src)
-        home_path = os.path.join(drive + ":/",home_src)
-        if os.path.isdir(path):
-            for folder in os.listdir(path):
-                if os.path.isdir(os.path.join(path, folder)):
-                    folders.append(folder)
-                    folder_path.append((os.path.join(path, folder)))
+    print("Getting installed games")
 
-        elif os.path.isdir(home_path):  # Spiele im Steamordner auf der Hauptfestplatte finden
-            for folder in os.listdir(home_path):
-                if os.path.isdir(os.path.join(home_path, folder)) and folder != "Steam Controller Configs" and folder != "Steamworks Shared":
-                    folders.append(folder)
-                    folder_path.append((os.path.join(home_path, folder)))
+    for drive in drives:
+        root = f"{drive}:\\"
+        print(f"searching drive {root}")
+        # Beide Verzeichnisse unabhängig prüfen
+        for relative_path in (src, home_src):
+            path = os.path.join(root, relative_path)
+
+            try:
+                with os.scandir(path) as entries:
+                    for entry in entries:
+                        try:
+                            if entry.is_dir():
+                                folders.append(entry.name)
+                                folder_path.append(entry.path)
+                        except OSError:
+                            continue
+
+            except OSError:
+                # Laufwerk oder Verzeichnis nicht verfügbar
+                continue
+
+    print(f"Got {len(folders)} game folders")
     return folders, folder_path
 
+def alt_game_dir():
+    global source_folder
+    global game_name
+    global alt_game_path
+
+
+    # Um Spielordner zu backuppen, die nicht in den Standardordnern von GOG instaliert sind, oder wenn es sich nicht um GOG Spiele handelt
+    source_folder = filedialog.askdirectory()
+    game_name = os.path.basename(source_folder)
+    source_folder = source_folder[:-len(game_name)]
+    if not source_folder == '':
+        alt_game_path = True
+        app.label_status_output["text"] = f"Selected game {game_name}"
+        app.optionmenu_game.config(state=tk.DISABLED)  # Disables the dropdown menu to avoid double game selection
+        app.update()
+    #print(source_folder)
+    return
+
+
+def select_cover_image():
+    # To select a cover image that is shown during reinstallation
+    # Used Google Gemini to quickly find an usable function and generate example code
+
+    global cover_image
+
+
+    cover_image_path = filedialog.askopenfilename(filetypes=(("Image files", ("*.png", "*.jpg")),("All Files", "*.*")))
+    if f"{temp_folder}/image.png" in os.listdir(home_path): # clean up any residual image.png from previous runs
+        os.remove(f"{temp_folder}/image.png")
+
+    if cover_image_path:
+        cover_image = True
+        print(cover_image_path)
+        filetype = os.path.splitext(cover_image_path)[1]
+        print(filetype)
+        shutil.copyfile(cover_image_path, home_path + "/image_raw" + filetype) # copies and renames the file into image.jpg or image.png
+
+        img = Image.open("image_raw" + filetype)
+
+        # Maximal height and width of th image, almost 4:3, but a few pixels wider, to better fit in
+        max_image_size = (370, 277)
+
+        # thumbnail() keeps the aspect ratio
+        img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
+        # save the copied and resized image
+        img.save(f"{temp_folder}\\image.png")
+        os.remove("image_raw" + filetype)
+
+        app.image1_image = ImageTk.PhotoImage(Image.open(f"{temp_folder}\\image.png").resize((160, 120)))
+        app.image1 = tk.Label(app, image=app.image1_image)
+        app.image1.place(x=100, y=152, width=160, height=120)
+        app.update()
+
+def check_3rd_party_tools():
+    files = os.listdir(home_path + resource_folder)
+    if not "7z.exe" in files and not "ImgBurn.exe" in files and not "unzipper.exe" in files:
+        print("Required tool 7zip, Imageburn or unzipper missing - aborting")
+        quit()
+    else: print("Required 3rd party tools found!")
+
 def check_drive():
+    #
+    # Überprüft ob genug Speicherplatz für die gewählte Diskgröße bereitsteht und erfasst die Gesamtgröße des Spielordners
+    #
     global home_drive
     global home_path
     global games
@@ -50,41 +143,49 @@ def check_drive():
     global game_name
 
     #print(home_drive)
-    disc_size = disc_sizes[discs.index(clicked_disc.get())] - unzipper_space
-    source_folder = games[1][games[0].index(clicked.get())][0] + ":/" + src
+    disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space
     free_space = shutil.disk_usage(home_drive+":")[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
+
+    if not alt_game_path: # Spielorder aus Drop-down-menü lesen
+        source_folder = games[1][games[0].index(app.optionmenu_game_var.get())][0] + ":/" + src
+        print(source_folder)
+        game_name = app.optionmenu_game_var.get()
+
     os.chdir(source_folder)  # Working directory in das des Zielordners ändern, um direkten Pfad nutzen zu können
+    tree_folder = game_name
+
     if free_space > disc_size and disc_size != '':
-        clear_temp(home_path + folder,data_folder)
-        game_name = clicked.get()
+        clear_temp(home_path + temp_folder, data_folder)
+
         files, sizes = scan_tree(game_name)
         game_size = sum(sizes)
         if len(files) != 0:
-          new_disc()
+            new_disc()
         else:
-            output["text"] = "no files found"
-            window.update()
+            app.label_status_output["text"] = "no files found"
+            app.update()
     else:
-        output["text"] = "not enough free hdd space for temp folder of chosen disc size"
-        window.update()
+        app.label_status_output["text"] = "not enough free hdd space for temp folder of chosen disc size"
+        app.update()
 
 def abort():
     global home_path
-    global folder
+    global temp_folder
     global data_folder
-    clear_temp(home_path + folder,data_folder)
-    window.destroy()    # schließt Programm und Fenster
+    clear_temp(home_path + temp_folder, data_folder)
+    app.destroy()    # schließt Programm und Fenster
 
 #################################################
 def zip_commandline(zip_list, zip_file):
     if os.path.isfile("listfile.txt"):
-        os.remove("listfile.txt")   # clear the old/non existing file
+        os.remove("listfile.txt")   # clear the old/non-existent file
     list_file = open("listfile.txt", "a")   # create a txt file with the file list to zip it with 7zip
     for file in zip_list:
         list_file.write(file + "\n")
     list_file.close()
 
-    proc = subprocess.run(home_path + "\\7z.exe a -t7z " + zip_file + " @listfile.txt", capture_output=True).stdout # 7zip is multithreaded :-)
+    zip_command = [home_path + f"{resource_folder}\\7z.exe a -t7z " + zip_file + " @listfile.txt"]  # 7zip is multithreaded :-)
+    proc = subprocess.run(zip_command, capture_output=True).stdout
     output = str(proc)
     print(output)
     lines = output.split("\\n")
@@ -97,38 +198,38 @@ def zip_commandline(zip_list, zip_file):
         size = 0
     return size
 
-def scan_tree (src):
+def scan_tree (source_tree):
     file_tree = []
     file_tree_size = []
-    tree = src
+    tree = source_tree
     file_or_folder = os.listdir(tree)
 
-    for name in file_or_folder:
+    for file_or_folder_name in file_or_folder:
         #print(name)
-        if os.path.isdir(os.path.join(tree, name)) == True:  # is the "file" a folder, then go down one level
-            files, sizes = scan_tree(os.path.join(tree,name))
+        if os.path.isdir(os.path.join(tree, file_or_folder_name)) == True:  # is the "file" a folder, then go down one level
+            files, sizes = scan_tree(os.path.join(tree,file_or_folder_name))
             file_tree.extend(files)
             file_tree_size.extend(sizes)
-        elif os.path.isfile(os.path.join(tree, name)) == True:
-            file_tree.append(os.path.join(tree,name))
-            file_tree_size.append(os.path.getsize(os.path.join(tree,name))) # read the files sizes >> optimizing the disc space
+        elif os.path.isfile(os.path.join(tree, file_or_folder_name)) == True:
+            file_tree.append(os.path.join(tree,file_or_folder_name))
+            file_tree_size.append(os.path.getsize(os.path.join(tree,file_or_folder_name))) # read the files sizes >> optimizing the disc space
         else :
             print("file_or_folder_error")
 
     return file_tree, file_tree_size
 
-def clear_temp(folder, data_folder):    #folder = home_path + folder
-    if os.path.isdir(folder):
-        shutil.rmtree(folder)
-    os.mkdir(folder)
-    os.mkdir(folder + data_folder)
+def clear_temp(temp_folder, data_folder):    #folder = home_path + folder
+    if os.path.isdir(temp_folder):
+        shutil.rmtree(temp_folder)
+    os.mkdir(temp_folder)
+    os.mkdir(temp_folder + data_folder)
 
 def append_to_config(config_file,config_argument, config_value):
     global source_folder
     global home_path
-    os.chdir(home_path + folder)
+    os.chdir(home_path + temp_folder)
     file = open(config_file, "a")
-    file.write(config_argument + " " + str(config_value) + "\n")
+    file.write(config_argument + ";" + str(config_value) + "\n")
     file.close()
     os.chdir(source_folder)
 
@@ -136,8 +237,8 @@ def make_autorun():
     global source_folder
     global home_path
     os.chdir(home_path)
-    file = open(home_path + folder + "/autorun.inf", "a")
-    file.write("[AutoRun]\nopen=unzipper.exe\nicon=icon.ico\nlabel=" + clicked.get())
+    file = open(home_path + temp_folder + "/autorun.inf", "a")
+    file.write("[AutoRun]\nopen=unzipper.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
     os.chdir(source_folder)
 
@@ -179,18 +280,19 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
     zip_number = 0
     while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible
         zip_list, list_size, files, sizes = build_list(files, sizes, disc_size - used_space)
-        output["text"] = "zipping " + zip_name + str(disc_number) + "_" + str(zip_number) + ".7z"
-        window.update()
+        app.label_status_output["text"] = "zipping " + zip_name + str(disc_number) + "_" + str(zip_number) + ".7z"
+        app.update()
         zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z")
         zip_number = zip_number + 1
         used_space = used_space + zipped_size
     disc_full = True
-    output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
-    window.update()
+    app.label_status_output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
+    app.update()
     return files, sizes, disc_number
 
 #########################################
 def build_disc():
+    # Packs alle the additional files to teh disk and burns the disk via ImgBurns CLI interface.
     global disc_number
     global disc_size
     global disc_full
@@ -200,31 +302,109 @@ def build_disc():
     global game_name
 
     disc_name = game_name
-    start_button.configure(text="Close tray and burn", command='')  # so the process can't be messed up while running
-    window.update()
+    app.button_start.configure(text="Close tray and burn", command='')  # so the process can't be messed up while running
+    app.update()
 
     os.chdir(home_path)
-    drive_letter = clicked_drive.get()
-    close_tray(drive_letter)
+    drive_letter = app.optionmenu_ODD_var.get()
+    tray_control(drive_letter, "close")
 
-    b_files = "unzipper\\_internal|unzipper\\unzipper.exe|7z.exe"    # all single and additional files
-    for file in os.listdir("disc_temp"):
-        b_files += "|disc_temp\\" + file
+    b_files = f"{resource_folder}\\unzipper.exe|{resource_folder}\\7z.exe"    # all single and additional files
+    for file in os.listdir(temp_folder):
+        b_files += f"|{temp_folder}\\" + file
     #print(b_files)
 
-    os.popen("ImGBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + b_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
+    os.popen("ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + b_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
-    start_button.configure(text="Continue", command=new_disc)
-    window.update()
-def eject(drive_letter):
-    return os.popen("burndisk.exe /eject " + drive_letter + ":").read()
-def close_tray(drive_letter):
-    return os.popen("burndisk.exe /close " + drive_letter + ":").read()
+    app.button_start.configure(text="Continue", command=new_disc)
+    app.update()
+
+def tray_control(laufwerk="D", aktion="open"):
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    IOCTL_STORAGE_EJECT_MEDIA = 0x002D4808
+    IOCTL_STORAGE_LOAD_MEDIA = 0x002D480C
+
+    OPEN_EXISTING = 3
+    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+
+    kernel32.DeviceIoControl.restype = wintypes.BOOL
+    kernel32.DeviceIoControl.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
+
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+
+
+
+    pfad = rf"\\.\{laufwerk.upper()}:"
+
+    handle = kernel32.CreateFileW(
+        pfad,
+        0xC0000000,  # GENERIC_READ | GENERIC_WRITE
+        0,           # exklusiver Zugriff
+        None,
+        OPEN_EXISTING,
+        0,
+        None
+    )
+
+    if handle == INVALID_HANDLE_VALUE:
+        fehler = ctypes.get_last_error()
+        print(f"Optical drive can not be opened: {ctypes.FormatError(fehler)}")
+        return False
+
+    try:
+        code = (
+            IOCTL_STORAGE_EJECT_MEDIA
+            if aktion == "open"
+            else IOCTL_STORAGE_LOAD_MEDIA
+        )
+
+        rueckgabe = wintypes.DWORD()
+
+        erfolg = kernel32.DeviceIoControl(
+            handle, code, None, 0, None, 0,
+            ctypes.byref(rueckgabe), None
+        )
+
+        if not erfolg:
+            fehler = ctypes.get_last_error()
+            print(f"command failed: {ctypes.FormatError(fehler)}")
+            return False
+
+        #print(f"command '{aktion}' send to {laufwerk}: succesfully.")
+        return True
+
+    finally:
+        kernel32.CloseHandle(handle)
+
 #########################################
 
 def new_disc():
+    # Starts a new disc, zips the game folder and builds the autorun file.
     global files
     global sizes
     global disc_number
@@ -232,44 +412,211 @@ def new_disc():
     global disc_full
     global game_name
     global game_size
-    start_button.configure(command='')  # so the process can't be messed up while running, keep previous text
-    window.update()
-    clear_temp(home_path + folder, data_folder)
+    global drive_letter
+    app.button_start.configure(command='')  # so the process can't be messed up while running, keep previous text
+    app.update()
+    clear_temp(home_path + temp_folder, data_folder)
 
     append_to_config(config_file, "game_name", game_name)
     append_to_config(config_file, "game_size", game_size)
     append_to_config(config_file,"disc_number", disc_number)
 
     make_autorun()
-    #print(files)
-    drive_letter = clicked_drive.get()
-    if len(files) != 0 and disc_full == False:
+    print(files)
+    drive_letter = app.optionmenu_ODD_var.get()
+    if len(files) != 0 and not disc_full:
         files, sizes, disc_number = zip_listed_tree(files, sizes, zip_name, disc_size, disc_number)
         os.chdir(home_path)
-        eject(drive_letter)
+        tray_control(drive_letter,"open")
         if len(files) == 0:
             append_to_config(config_file,"last_disc", 1)
         else:
             append_to_config(config_file,"last_disc", 0)
-        start_button.configure(text="Close tray and burn", command=build_disc)  # insert new disc
-        window.update()
+
+        burn_window()  # open secondary window for burning process
+
     elif len(files) == 0:
-        start_button.configure(text="End program", command=abort)
-        output["text"] = "All files zipped and burnt :-)"
+        #app.button_start.configure(text="End program", command=abort)
+        app.label_status_output["text"] = "All files zipped and burnt :-)"
 #########################################
 
 
+class ToolTip:
+    # Designed with https://visualtkinter.com
+    """Small hover tooltip. tkinter has no built-in one."""
+
+    def __init__(self, widget, text, delay=500):
+        self.widget = widget
+        self.text = text
+        self.delay = delay
+        self.tip = None
+        self._job = None
+        # add="+" so this never replaces bindings the widget already has.
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _event=None):
+        self._cancel()
+        self._job = self.widget.after(self.delay, self._show)
+
+    def _cancel(self):
+        if self._job is not None:
+            self.widget.after_cancel(self._job)
+            self._job = None
+
+    def _show(self):
+        if self.tip is not None:
+            return
+        x = self.widget.winfo_rootx() + 12
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.tip = tk.Toplevel(self.widget)
+        # No title bar or border — it should look like a tooltip, not a window.
+        self.tip.wm_overrideredirect(True)
+        self.tip.wm_geometry(f"+{x}+{y}")
+        tk.Label(
+            self.tip,
+            text=self.text,
+            justify="left",
+            background="#ffffff",
+            relief="solid",
+            borderwidth=1,
+            padx=6,
+            pady=3,
+        ).pack()
+
+    def _hide(self, _event=None):
+        self._cancel()
+        if self.tip is not None:
+            self.tip.destroy()
+            self.tip = None
 
 
+class main_window(tk.Tk):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title("Game Disc Backupper")
+        self.geometry("520x380")
+        self.update_idletasks()
+        self.geometry(
+            f"+{(self.winfo_screenwidth() - 520) // 2}"
+            f"+{(self.winfo_screenheight() - 380) // 2}"
+        )
+
+        self.optionmenu_game_var = tk.StringVar()
+        self.optionmenu_game_var.set("Select")
+        self.optionmenu_disks_var = tk.StringVar()
+        self.optionmenu_disks_var.set(discs[0])
+        self.optionmenu_ODD_var = tk.StringVar()
+        self.optionmenu_ODD_var.set(ODD[0])
+
+        self.label1 = tk.Label(self, text="Select game")
+        self.label1.place(x=0, y=30, width=100, height=30)
+
+        self.optionmenu_game = tk.OptionMenu(self, self.optionmenu_game_var, "Select",*games[0])
+        self.optionmenu_game.place(x=100, y=32, width=150, height=28)
+        ToolTip(self.optionmenu_game, "Select game from standard GOG install paths.")
+
+        self.label2 = tk.Label(self, text="Disc size")
+        self.label2.place(x=0, y=67, width=80, height=30)
+
+        self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
+        self.button_search_folder.place(x=286, y=28, width=96, height=32)
+        ToolTip(self.button_search_folder, "Select custom install location.")
+
+        self.label3 = tk.Label(self, text="or")
+        self.label3.place(x=250, y=30, width=40, height=30)
+        # Select optical disk size
+        self.optionmenu_disks = tk.OptionMenu(self, self.optionmenu_disks_var,  *discs)
+        self.optionmenu_disks.place(x=100, y=68, width=150, height=28)
+        ToolTip(self.optionmenu_disks, "Select maximal capacity of optical media to use.")
+        # Select optical disk drive
+        self.optionmenu_ODD = tk.OptionMenu(self, self.optionmenu_ODD_var, *ODD)
+        self.optionmenu_ODD.place(x=100, y=110, width=150, height=28)
+        ToolTip(self.optionmenu_ODD, "Select disc drive to use.")
+
+        self.label4 = tk.Label(self, text="Disc drive")
+        self.label4.place(x=0, y=108, width=80, height=30)
+        # End program
+        self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
+        self.button_close.place(x=300, y=333, width=96, height=32)
+        ToolTip(self.button_close, "End program.")
+        # Start file scan and packing
+        self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
+        self.button_start.place(x=410, y=333, width=96, height=32)
+        ToolTip(self.button_start, "Start packing of game and burn process.")
+
+        self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
+        self.button_reset.place(x=190, y=333, width=96, height=32)
+        ToolTip(self.button_reset, "Reset custom game location and cover image.")
+
+        # Kept on self, or Python garbage-collects it and the image goes blank.
+        if cover_image:
+            self.image1_image = ImageTk.PhotoImage(Image.open("image_test.png").resize((160, 120)))
+            self.image1 = tk.Label(self, image=self.image1_image)
+        else:
+            self.image1 = tk.Label(self, text="no_image_selected")
+
+        self.image1.place(x=100, y=152, width=160, height=120)
+
+        self.button_select_image = tk.Button(self, text="Select image", command=self.on_button_select_image)
+        self.button_select_image.place(x=286, y=148, width=96, height=32)
+        ToolTip(self.button_select_image, "Select cover image or artwork \n to show during installation")
+
+        self.label7 = tk.Label(self, text="Installer image")
+        self.label7.place(x=10, y=152, width=90, height=26)
+
+        self.label8 = tk.Label(self, text="Status")
+        self.label8.place(x=0, y=290, width=90, height=26)
+
+        self.label_status_output = tk.Label(self, text="Choose game and disc size", bg="#ffffff")
+        self.label_status_output.place(x=100, y=290, width=410, height=30)
+
+    def on_button_search_folder(self):
+        alt_game_dir()
+
+    def on_button_close(self):
+        abort()
+
+    def on_button_start(self):
+        check_drive()
+
+    def on_button_reset(self):
+        pass
+
+    def on_button_select_image(self):
+        select_cover_image()
 
 
+class burn_window(tk.Toplevel):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title("Game Disc Backupper")
+        self.geometry("230x120")
 
+        self.label_zip_finished = tk.Label(self, text="Compression finished put in correct optical medium")
+        self.label_zip_finished.place(x=16, y=20, width=200, height=30)
+
+        self.button_abort = tk.Button(self, text="Abort", command=self.on_button_abort)
+        self.button_abort.place(x=10, y=60, width=96, height=32)
+        ToolTip(self.button_abort, "Closes Program and clears cache.")
+
+        self.button_burn = tk.Button(self, text="Burn", command=self.on_button_burn)
+        self.button_burn.place(x=120, y=60, width=96, height=32)
+        ToolTip(self.button_burn, "Close tray and burn the disc via ImgBurn.")
+
+    def on_button_abort(self):
+        pass
+
+    def on_button_burn(self):
+        build_disc()
 
 
 #########################################
 #cd = 700 * 1024 * 1024
-#dvd = 4.38 * 1024 * 1024 * 1024
-#bd = 25 * 1024 * 1024 * 1024
+#dvd = 4.38 * 1024 * 1024 *
+#dvd-L = 8547991552
+#bd = 25025314816
 
 discs = ['CD (700MB)',"DVD (4.7GB)","DVD-DL (8GB)","BD (25GB)"]
 disc_sizes = [700 * 1024 * 1024,4.38 * 1024 * 1024 * 1024, 8547991552, 25025314816]
@@ -278,10 +625,10 @@ unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
-folder = "\\disc_temp"
+temp_folder = "\\disc_temp"
 data_folder = "\\data"
 config_file = "config.txt"
-zip_name = home_path + folder + data_folder + "/disc"
+zip_name = home_path + temp_folder + data_folder + "\\disc"
 drive_letter = ""
 disc_size = 0
 disc_name = ""
@@ -291,48 +638,26 @@ sizes = []
 disc_full = False
 game_name = ""
 game_size = ""
+alt_game_path = False # Für alternative Spielordner oder nicht GOG Spiele
+cover_image = False
 
-
-src = "SteamLibrary/steamapps/common/"  # die beiden Möglichkeiten, wo Steamspiele installiert sein können
-home_src = "Program Files (x86)/Steam/steamapps/common/"
+src = "GOG Games"  # die beiden Möglichkeiten, wo Steamspiele installiert sein können
+home_src = "Program Files (x86)\\GOG Galaxy\\Games"
 source_folder = ''
+resource_folder = "\\resources"
 
-drives = get_drives(letters)
-print(drives)
-games = get_games(drives, src, home_src)
-disc_drive_options = letters[len(drives):]
+check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
-window = tk.Tk()
-label = tk.Label(text="disc backupper")
-
-window.rowconfigure(4, minsize=50, weight=1)
-window.columnconfigure(0, minsize=50, weight=1) # [0,1,2]
-
-if src != '':
-    clicked = tk.StringVar()
-    clicked.set("Steam game")
-    open_button = tk.OptionMenu(window, clicked, *games[0])
-
-    clicked_disc = tk.StringVar()
-    clicked_disc.set("Disc size")
-    disc_button = tk.OptionMenu(window, clicked_disc, *discs)
-
-    clicked_drive = tk.StringVar()
-    clicked_drive.set("Disc drive")
-    drive_button = tk.OptionMenu(window, clicked_drive, *disc_drive_options)
-
-    start_button = tk.Button(master=window, text="START", command=check_drive)
-    output = tk.Label(master=window, text="Choose game and disc size")
+HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
+games = get_games(HDD, src, home_src)
 
 
 
-# Elemente im Grid anordnen
-open_button.grid(row=0, column=0)
-disc_button.grid(row=1, column=0)
-drive_button.grid(row=2, column=0)
-start_button.grid(row=3, column=0)
-output.grid(row=4, column=0)
+if source_folder == '':
+
+    app = main_window()
+    app.mainloop()
 
 
-window.mainloop()
+
 #####################################
