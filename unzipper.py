@@ -572,6 +572,7 @@ if __name__ == "__main__":
     root = tk.Tk()
 
 
+
     if cover_image:
         if argument_of(config, "disc_number") == "0":
             app = first_disk(root)

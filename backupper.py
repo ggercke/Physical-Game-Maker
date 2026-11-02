@@ -1,4 +1,4 @@
-# Game Disk Backupper by Gerrit Gercke
+# Game Disk Backupper by ggercke
 # version 0.5
 # Original code self developed, now improved and expanded with help of ChatGPT (help annotated in functions)
 #
@@ -13,7 +13,7 @@ import tkinter as tk
 from tkinter import filedialog
 from PIL import Image, ImageTk
 
-testburn = "NO" # YES / NO
+testburn = "YES" # YES / NO
 
 #################################################
 def get_drives():
@@ -102,9 +102,9 @@ def select_cover_image():
         print(cover_image_path)
         filetype = os.path.splitext(cover_image_path)[1]
         print(filetype)
-        shutil.copyfile(cover_image_path, home_path + "/image_raw" + filetype) # copies and renames the file into image.jpg or image.png
+        shutil.copyfile(cover_image_path, home_path + "\\image_raw" + filetype) # copies and renames the file into image.jpg or image.png
 
-        img = Image.open("image_raw" + filetype)
+        img = Image.open( home_path + "\\image_raw" + filetype)
 
         # Maximal height and width of th image, almost 4:3, but a few pixels wider, to better fit in
         max_image_size = (370, 277)
@@ -112,10 +112,10 @@ def select_cover_image():
         # thumbnail() keeps the aspect ratio
         img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
         # save the copied and resized image
-        img.save(f"{temp_folder}\\image.png")
+        img.save(f"{home_path + temp_folder}\\image.png")
         os.remove("image_raw" + filetype)
 
-        app.image1_image = ImageTk.PhotoImage(Image.open(f"{temp_folder}\\image.png").resize((160, 120)))
+        app.image1_image = ImageTk.PhotoImage(Image.open(f"{home_path + temp_folder}\\image.png").resize((160, 120)))
         app.image1 = tk.Label(app, image=app.image1_image)
         app.image1.place(x=100, y=152, width=160, height=120)
         app.update()
@@ -162,10 +162,10 @@ def check_drive():
         if len(files) != 0:
             new_disc()
         else:
-            app.label_status_output["text"] = "no files found"
+            app.label_status_output["text"] = "No files found"
             app.update()
     else:
-        app.label_status_output["text"] = "not enough free hdd space for temp folder of chosen disc size"
+        app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size"
         app.update()
 
 def abort():
@@ -184,8 +184,9 @@ def zip_commandline(zip_list, zip_file):
         list_file.write(file + "\n")
     list_file.close()
 
-    zip_command = [home_path + f"{resource_folder}\\7z.exe a -t7z " + zip_file + " @listfile.txt"]  # 7zip is multithreaded :-)
-    proc = subprocess.run(zip_command, capture_output=True).stdout
+    zip_command = rf"{home_path}{resource_folder}\\" + rf"7z.exe a -t7z " + zip_file + " @listfile.txt"  # 7zip is multithreaded :-)
+    print(zip_command)
+    proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
     print(output)
     lines = output.split("\\n")
@@ -205,7 +206,6 @@ def scan_tree (source_tree):
     file_or_folder = os.listdir(tree)
 
     for file_or_folder_name in file_or_folder:
-        #print(name)
         if os.path.isdir(os.path.join(tree, file_or_folder_name)) == True:  # is the "file" a folder, then go down one level
             files, sizes = scan_tree(os.path.join(tree,file_or_folder_name))
             file_tree.extend(files)
@@ -237,7 +237,7 @@ def make_autorun():
     global source_folder
     global home_path
     os.chdir(home_path)
-    file = open(home_path + temp_folder + "/autorun.inf", "a")
+    file = open(home_path + temp_folder + "\\autorun.inf", "a")
     file.write("[AutoRun]\nopen=unzipper.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
     os.chdir(source_folder)
@@ -308,13 +308,12 @@ def build_disc():
     os.chdir(home_path)
     drive_letter = app.optionmenu_ODD_var.get()
     tray_control(drive_letter, "close")
+    b_files = f"{home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe"    # all single and additional files
+    for file in os.listdir(home_path + temp_folder):
+        b_files += f"|{home_path + temp_folder}\\" + file
+    print(b_files)
 
-    b_files = f"{resource_folder}\\unzipper.exe|{resource_folder}\\7z.exe"    # all single and additional files
-    for file in os.listdir(temp_folder):
-        b_files += f"|{temp_folder}\\" + file
-    #print(b_files)
-
-    os.popen("ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + b_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
+    os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + b_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
@@ -627,7 +626,7 @@ home_path = os.getcwd()
 home_drive = home_path[0]
 temp_folder = "\\disc_temp"
 data_folder = "\\data"
-config_file = "config.txt"
+config_file = "data\\config.txt"
 zip_name = home_path + temp_folder + data_folder + "\\disc"
 drive_letter = ""
 disc_size = 0
