@@ -38,16 +38,28 @@ def write_setup_config(temp, drive, game):
 
 
 
-config_file = "config.txt"
-#config = read_config(config_file)
 
 cwd_drive = os.getcwd()[0] # drive letter of disc drive
 data_folder = "data"
-#game_name = argument_of(config,"game_name")
+
+config_file = data_folder + "\\config.txt"
+config = read_config(config_file)
+
+
+game_name = argument_of(config,"game_name")
 
 temp_dir = tempfile.gettempdir()
 print(temp_dir)
 
+
+
+def copy_and_start_unzipper(temp):
+    shutil.copy(data_folder + "\\unzipper.exe", temp)
+    shutil.copy(data_folder + "\\7z.exe", temp)
+    files = os.listdir(temp)
+    if "unzipper.exe" in files and "7z.exe" in files:
+        subprocess.run(temp + "\\unzipper.exe")  # start the unzipper
+        app.root.destroy()  # exit setup script
 
 
 class setup:
@@ -56,11 +68,22 @@ class setup:
         root.title("Setup")
         root.geometry("230x120")
 
-        self.label_zip_finished = tk.Label(root, text="Preparing installation \n Please wait.")
-        self.label_zip_finished.place(x=15, y=15, width=200, height=90)
+
+        self.label = tk.Label(root, text=f"Setup for \n {game_name}")
+        self.label.place(x=15, y=15, width=200, height=90)
+
+
+        self.button_start = tk.Button(root, text="start", command=self.on_button_start)
+        self.button_start.place(x=67, y=70, width=96, height=32)
+
+    def on_button_start(self):
+        copy_and_start_unzipper(temp_dir)
 
 
 if __name__ == "__main__":
+
+    #is_admin()
+
     root = tk.Tk()
     app = setup(root)
     root.mainloop()

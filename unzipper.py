@@ -47,38 +47,17 @@ def get_tragets(drives, src, home_src):
     return folder_drives, folder_path
 
 
-def search_marker():
-    global target_folder
-    global game_name
+def next_disc():
+    global config
+    global disc_number
+    config = read_config(config_file)
 
-    if os.path.exists(os.path.join(temp_dir, "Game_Disc_Backupper_installer.txt")):
-        content = read_config(os.path.join(temp_dir, "Game_Disc_Backupper_installer.txt"))
-        if argument_of(content, "game_name") == game_name:
-            target_folder = argument_of(content, "target_folder")
-            print("Found target folder for current game")
-            return True
-
+    if argument_of(config, "disc_number") == disc_number + 1:
+        disc_number += 1
+        return True
     else:
         return False
 
-""" usable, if python script stayed alive over a disc change
-def next_disc():
-    global disc_number
-    read_config(config_file)
-    new_disc_number = argument_of(config_file, "disc_number")
-
-    if new_disc_number == disc_number:
-        output["text"] = "Insert disc number " + str(disc_number + 1) + " then press OK"
-        window.update()
-    elif new_disc_number == disc_number + 1:
-        disc_number = new_disc_number
-        output["text"] = "Disc number " + str(disc_number) + " loaded."
-        start_button.configure(text="unzip", command=unzip)
-        window.update()
-    else:
-        output["text"] = "Insert disc number " + str(disc_number + 1) + " then press OK\nThis is disc number " + str(new_disc_number)
-        window.update()
-"""
 def read_config(config_file):
     config_file = open(config_file, 'r')
     config = config_file.read()
@@ -98,11 +77,25 @@ def read_config(config_file):
 def argument_of(config, argument):
     return config[1][config[0].index(argument)]
 
+
+def append_to_config(config_file,config_argument, config_value):
+    file = open(config_file, "a")
+    file.write(config_argument + ";" + str(config_value) + "\n")
+    file.close()
+
+def delete_from_config(config_file, config_argument):
+    # from https://www.geeksforgeeks.org/python/how-to-delete-data-from-file-in-python/
+    with open(config_file, "r+") as file:
+        lines = [line for line in file if not config_argument in line]
+        file.seek(0)
+        file.writelines(lines)
+        file.truncate()
+
 def cover_image_check(data_folder):
     return "image.png" in os.listdir(data_folder)
 
 def abort():
-    app.root.destroy()  # schließt Programm und Fenster
+    app.destroy()  # schließt Programm und Fenster
 
 def tray_control(laufwerk="D", aktion="open"):
     # Opens or closes the drive tray
@@ -196,24 +189,24 @@ def unzip():
 
 
     app.label_status_output["text"] = "Preparing to unzip..."
-    app.root.update()
+    app.update()
 
     #print(os.path.join(target_path,argument_of(config,"game_name")))
     if os.path.isdir(os.path.join(target_folder, game_name)) and argument_of(config,"disc_number") == "0":  # wenn Ordner noch da ist, abbrechen
         app.label_status_output["text"] = target_folder + game_name + " is still existent on this drive. Please remove or end application."
-        app.root.update()
+        app.update()
     else:
         files = os.listdir(data_folder)
         print(files)
         i = 0
         n = len(files)
         for file in files:
-            if ".7z" in file:  # To prevent error on e.g. image.png
+            if ".png" in file:  # To prevent error on e.g. image.png
                 i+= 1
                 app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n)
-                app.root.update()
+                app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
-                zip_command = [r"7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
+                zip_command = [script_folder, r"7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
                 proc = subprocess.run(zip_command,shell=True, capture_output=True).stdout  # 7zip is multithreaded :-)
                 console = str(proc)
                 #print(console)
@@ -224,17 +217,15 @@ def unzip():
 
 
         if argument_of(config, "last_disc") == "1":
-            tray_control(cwd_drive, "open")
-            app.label_status_output["text"] = "All files extracted, eject disc manually."
-            os.remove(os.path.join(temp_dir, "Game_Disc_Backupper_installer.txt"))
-            app.root.update()
+            tray_control(disc_drive, "open")
+            app.label_status_output["text"] = "All files extracted."
+            os.remove(os.path.join(script_folder, "Game_Disc_Backupper_installer.txt"))
+            app.update()
 
         else:
-            tray_control(cwd_drive, "open")
+            tray_control(disc_drive, "open")
             disc_number = int(argument_of(config, "disc_number"))
-            app.label_status_output["text"] = "Insert disc number " + str(disc_number + 1) + ". Press OK to end this disc"
-            app.button_start.configure(state=tk.DISABLED)    # =next_disc
-            app.root.update()
+            next_disc_dialogue()
 
 
 def check_drive():
@@ -251,16 +242,12 @@ def check_drive():
     free_space = shutil.disk_usage(target_drive)[2]  # freier Speicherplatz auf Laufwerk
     if free_space < int(argument_of(config, "game_size")):
         app.label_status_output["text"] = "Not enough drive space, choose different drive."
-        app.root.update()
+        app.update()
     else:
-
-        marker_file = open(os.path.join(temp_dir, "Game_Disc_Backupper_installer.txt"), "w")
-        marker_file.write("target_folder;" + target_folder + "\n" +  "game_name;" + game_name )  # Schreiben Sie einfach den Laufwerksbuchstaben hinein!
-        marker_file.close()
 
         app.label_status_output["text"] = "Drive space OK, starting to unzip."
         print("Drive space OK, starting to unzip.")
-        app.root.update()
+        app.update()
         unzip()
 
 
@@ -279,15 +266,16 @@ def alt_game_dir():
         app.optionmenu_drive.config(state=tk.DISABLED)  # Disables the dropdown menu to avoid double game selection
         alt_game_path = True
         app.label_status_output["text"] = target_folder
-        app.root.update()
+        app.update()
     return
 
 
 
+"""
 def chek_for_launcher():
     # to detect, if Steam is running. Steam needs to be restarted, to detect reinstalled game
     return "steamwebhelper.exe" in (p.name() for p in psutil.process_iter())
-
+"""
 #################################################################################
 #################################################################################
 # Programm start
@@ -306,20 +294,24 @@ if not is_admin():
 """
 target_drive = ''
 target_folder = ''
-config_file = "config.txt"
+script_folder = os.getcwd()  # path where the unzipper and 7z.exe reside
+
+
+setup_config = "Game_Disc_Backupper_installer.txt"
+setup_config = read_config(setup_config)
+
+disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive
+
+data_folder = disc_drive + ":\\data"  # where the compressed game data lies
+config_file = data_folder + "\\config.txt"
 config = read_config(config_file)
 
-cwd_drive = os.getcwd()[0] # drive letter of disc drive
-data_folder = "data"
+
 src = "GOG Games"  # die beiden Möglichkeiten, wo GOG-Spiele installiert sein können
 home_src = "Program Files (x86)\GOG Galaxy\Games"
 alt_game_path = False
 cover_image = cover_image_check(data_folder)
-game_name = argument_of(config,"game_name")
-
-temp_dir = tempfile.gettempdir()
-print(f"temp dir {temp_dir}")
-
+game_name = argument_of(setup_config,"game_name")
 
 
 
@@ -329,13 +321,8 @@ print(f"temp dir {temp_dir}")
 drives = get_drives()
 folder_drive, folder_path = get_tragets(drives, src, home_src)
 print(folder_path)
-found_marker = search_marker()
 
 disc_number = 0
-
-if argument_of(config, "disc_number") != "0" and found_marker:
-    target_drive = target_folder[:3]
-
 
 ##########################################################################
 # Begin of UI
@@ -390,50 +377,50 @@ class ToolTip:
             self.tip.destroy()
             self.tip = None
 
-class first_disk:
+class first_disk(tk.Tk):
 
-    def __init__(self, root):
-        self.root = root
-        root.title(f"{game_name} installer")
-        root.geometry("410x420")
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title(f"{game_name} installer")
+        self.geometry("410x420")
 
         self.optionmenu_drive_var = tk.StringVar()
         self.optionmenu_drive_var.set(folder_drive[0])
 
-        self.label1 = tk.Label(root, text="Location")
+        self.label1 = tk.Label(self, text="Location")
         self.label1.place(x=0, y=296, width=100, height=30)
 
-        self.optionmenu_drive = tk.OptionMenu(root, self.optionmenu_drive_var, *folder_drive)
+        self.optionmenu_drive = tk.OptionMenu(self, self.optionmenu_drive_var, *folder_drive)
         self.optionmenu_drive.place(x=85, y=296, width=150, height=28)
         ToolTip(self.optionmenu_drive, "Select standard GOG install paths.")
 
-        self.button_search_folder = tk.Button(root, text="Search folder", command=self.on_button_search_folder)
+        self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
         self.button_search_folder.place(x=290, y=296, width=96, height=32)
         ToolTip(self.button_search_folder, "Select custom installation path.")
 
-        self.label3 = tk.Label(root, text="or")
+        self.label3 = tk.Label(self, text="or")
         self.label3.place(x=244, y=296, width=40, height=30)
 
-        self.button_close = tk.Button(root, text="Close", command=self.on_button_close)
+        self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
         self.button_close.place(x=190, y=375, width=96, height=32)
         ToolTip(self.button_close, "End program.")
 
-        self.button_start = tk.Button(root, text="Start", command=self.on_button_start)
+        self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
         self.button_start.place(x=294, y=375, width=96, height=32)
         ToolTip(self.button_start, "Start installation.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
         self.image1_image = ImageTk.PhotoImage(Image.open("data/image.png").resize((370, 277)))
-        self.image1 = tk.Label(root, image=self.image1_image)
+        self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
-        self.label8 = tk.Label(root, text="Status")
+        self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=330, width=80, height=30)
 
-        self.label_status_output = tk.Label(root, text="Label", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
         self.label_status_output.place(x=85, y=335, width=300, height=30)
 
-        self.button_reset = tk.Button(root, text="Reset", command=self.on_button_reset)
+        self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
         self.button_reset.place(x=85, y=375, width=96, height=32)
         ToolTip(self.button_reset, "Reset custom game location.")
 
@@ -450,32 +437,32 @@ class first_disk:
         pass
 
 
-class second_disk:
-    def __init__(self, root):
-        self.root = root
-        root.title(f"{game_name} installer")
-        root.geometry("410x375")
-        root.update_idletasks()
-        root.geometry(
-            f"+{(root.winfo_screenwidth() - 410) // 2}"
-            f"+{(root.winfo_screenheight() - 420) // 2}"
+class second_disk(tk.Tk):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title(f"{game_name} installer")
+        self.geometry("410x375")
+        self.update_idletasks()
+        self.geometry(
+            f"+{(self.winfo_screenwidth() - 410) // 2}"
+            f"+{(self.winfo_screenheight() - 420) // 2}"
         )
 
-        self.button_close = tk.Button(root, text="Close", command=self.on_button_close)
+        self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
         self.button_close.place(x=182, y=330, width=96, height=32)
 
-        self.button_start = tk.Button(root, text="Start", command=self.on_button_start)
+        self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
         self.button_start.place(x=294, y=330, width=96, height=32)
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
         self.image1_image = ImageTk.PhotoImage(Image.open("data/image.png").resize((370, 277)))
-        self.image1 = tk.Label(root, image=self.image1_image)
+        self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
-        self.label8 = tk.Label(root, text="Status")
+        self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=296, width=80, height=30)
 
-        self.label_status_output = tk.Label(root, text="Label", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
         self.label_status_output.place(x=70, y=296, width=320, height=30)
 
     def on_button_close(self):
@@ -485,44 +472,44 @@ class second_disk:
         unzip()
 
 
-class first_disk_no_image:
-    def __init__(self, root):
-        self.root = root
-        root.title(f"{game_name} installer")
-        root.geometry("410x150")
+class first_disk_no_image(tk.Tk):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title(f"{game_name} installer")
+        self.geometry("410x150")
 
         self.optionmenu_drive_var = tk.StringVar()
         self.optionmenu_drive_var.set(folder_drive[0])
 
-        self.label1 = tk.Label(root, text="Location")
+        self.label1 = tk.Label(self, text="Location")
         self.label1.place(x=0, y=25, width=100, height=30)
 
-        self.optionmenu_drive = tk.OptionMenu(root, self.optionmenu_drive_var, *folder_drive)
+        self.optionmenu_drive = tk.OptionMenu(self, self.optionmenu_drive_var, *folder_drive)
         self.optionmenu_drive.place(x=85, y=25, width=150, height=28)
         ToolTip(self.optionmenu_drive, "Select standard GOG install paths.")
 
-        self.button_search_folder = tk.Button(root, text="Search folder", command=self.on_button_search_folder)
+        self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
         self.button_search_folder.place(x=290, y=25, width=96, height=32)
         ToolTip(self.button_search_folder, "Select custom installation path.")
 
-        self.label3 = tk.Label(root, text="or")
+        self.label3 = tk.Label(self, text="or")
         self.label3.place(x=244, y=25, width=40, height=30)
 
-        self.button_close = tk.Button(root, text="Close", command=self.on_button_close)
+        self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
         self.button_close.place(x=190, y=105, width=96, height=32)
         ToolTip(self.button_close, "End program.")
 
-        self.button_start = tk.Button(root, text="Start", command=self.on_button_start)
+        self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
         self.button_start.place(x=294, y=105, width=96, height=32)
         ToolTip(self.button_start, "Start installation.")
 
-        self.label8 = tk.Label(root, text="Status")
+        self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=65, width=80, height=30)
 
-        self.label_status_output = tk.Label(root, text="Label", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
         self.label_status_output.place(x=85, y=65, width=300, height=30)
 
-        self.button_reset = tk.Button(root, text="Reset", command=self.on_button_reset)
+        self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
         self.button_reset.place(x=85, y=105, width=96, height=32)
         ToolTip(self.button_reset, "Reset custom game location.")
 
@@ -539,27 +526,27 @@ class first_disk_no_image:
         pass
 
 
-class second_disk_no_image:
-    def __init__(self, root):
-        self.root = root
-        root.title(f"{game_name} installer")
-        root.geometry("410x105")
-        root.update_idletasks()
-        root.geometry(
-            f"+{(root.winfo_screenwidth() - 410) // 2}"
-            f"+{(root.winfo_screenheight() - 105) // 2}"
+class second_disk_no_image(tk.Tk):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title(f"{game_name} installer")
+        self.geometry("410x105")
+        self.update_idletasks()
+        self.geometry(
+            f"+{(self.winfo_screenwidth() - 410) // 2}"
+            f"+{(self.winfo_screenheight() - 105) // 2}"
         )
 
-        self.button_close = tk.Button(root, text="Close", command=self.on_button_close)
+        self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
         self.button_close.place(x=182, y=65, width=96, height=32)
 
-        self.button_start = tk.Button(root, text="Start", command=self.on_button_start)
+        self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
         self.button_start.place(x=294, y=65, width=96, height=32)
 
-        self.label8 = tk.Label(root, text="Status")
+        self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=25, width=80, height=30)
 
-        self.label_status_output = tk.Label(root, text="Label", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
         self.label_status_output.place(x=70, y=25, width=320, height=30)
 
     def on_button_close(self):
@@ -568,33 +555,45 @@ class second_disk_no_image:
     def on_button_start(self):
         unzip()
 
+
+class next_disc_dialogue(tk.Toplevel):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title("Next Disc")
+        self.geometry("230x120")
+
+
+        self.label = tk.Label(self, text=f"Please insert disc numer {disc_number + 1} and press OK")
+        self.label.place(x=15, y=15, width=200, height=90)
+
+
+        self.button_start = tk.Button(self, text="OK", command=self.on_button_start)
+        self.button_start.place(x=67, y=70, width=96, height=32)
+
+    def on_button_start(self):
+        if next_disc() == True:
+            self.destroy()
+
 if __name__ == "__main__":
-    root = tk.Tk()
+
 
 
 
     if cover_image:
-        if argument_of(config, "disc_number") == "0":
-            app = first_disk(root)
+        if disc_number == "0":
+            app = first_disk()
             app.label_status_output["text"] = "Choose target drive or custom folder."
-        elif argument_of(config, "disc_number") != "0" and not found_marker:
-            app = first_disk(root)
-            app.label_status_output["text"] = "No install marker found, choose target drive manually."
         else:
-            app = second_disk(root)
+            app = second_disk()
             app.label_status_output["text"] = "Target path " + target_folder + " found, start unzipping."
 
     else:
-        if argument_of(config, "disc_number") == "0":
-            app = first_disk_no_image(root)
+        if disc_number == "0":
+            app = first_disk_no_image()
             app.label_status_output["text"] = "Choose target drive or custom folder."
-        elif argument_of(config, "disc_number") != "0" and not found_marker:
-            app = first_disk_no_image(root)
-            app.label_status_output["text"] = "No install marker found, choose target drive manually."
         else:
-            app = second_disk_no_image(root)
+            app = second_disk_no_image()
             app.label_status_output["text"] = "Target path " + target_folder + " found, start unzipping."
 
 
-
-    root.mainloop()
+    app.mainloop()
