@@ -265,6 +265,7 @@ def check_drive():
 
 
 
+
 def alt_game_dir():
     global target_folder
     global target_drive
