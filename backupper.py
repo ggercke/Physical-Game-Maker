@@ -577,7 +577,6 @@ class main_window(tk.Tk):
     def on_button_close(self):
         abort()
 
-
     def on_button_start(self):
         check_drive()
 
