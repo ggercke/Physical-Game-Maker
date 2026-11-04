@@ -54,6 +54,8 @@ def next_disc():
 
     if argument_of(config, "disc_number") == disc_number + 1:
         disc_number += 1
+        delete_from_config(setup_config, "disc_number")
+        append_to_config(setup_config, "disc_number", disc_number)
         return True
     else:
         return False
@@ -192,7 +194,7 @@ def unzip():
     app.update()
 
     #print(os.path.join(target_path,argument_of(config,"game_name")))
-    if os.path.isdir(os.path.join(target_folder, game_name)) and argument_of(config,"disc_number") == "0":  # wenn Ordner noch da ist, abbrechen
+    if os.path.isdir(os.path.join(target_folder, game_name)) and disc_number == 0:  # wenn Ordner noch da ist, abbrechen
         app.label_status_output["text"] = target_folder + game_name + " is still existent on this drive. Please remove or end application."
         app.update()
     else:
@@ -201,17 +203,17 @@ def unzip():
         i = 0
         n = len(files)
         for file in files:
-            if ".png" in file:  # To prevent error on e.g. image.png
+            if ".7z" in file:  # To prevent error on e.g. image.png
                 i+= 1
                 app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n)
                 app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
-                zip_command = [script_folder, r"7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
+                zip_command = [rf"{script_folder}\\7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
                 proc = subprocess.run(zip_command,shell=True, capture_output=True).stdout  # 7zip is multithreaded :-)
                 console = str(proc)
                 #print(console)
-                #lines = console.split("\\n")
-                #print(lines)
+                lines = console.split("\\n")
+                print(lines)
                 if "Everything is Ok"  in console: # unzipping succesfull, never had an error, so I don't know the error codes
                     print("unzip succesfull")
 
@@ -305,7 +307,7 @@ disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc dri
 data_folder = disc_drive + ":\\data"  # where the compressed game data lies
 config_file = data_folder + "\\config.txt"
 config = read_config(config_file)
-
+print(config)
 
 src = "GOG Games"  # die beiden Möglichkeiten, wo GOG-Spiele installiert sein können
 home_src = "Program Files (x86)\GOG Galaxy\Games"
@@ -410,7 +412,7 @@ class first_disk(tk.Tk):
         ToolTip(self.button_start, "Start installation.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open("data/image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(data_folder + "\\image.png").resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
@@ -455,7 +457,7 @@ class second_disk(tk.Tk):
         self.button_start.place(x=294, y=330, width=96, height=32)
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open("data/image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(data_folder + "\\image.png").resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
@@ -580,20 +582,20 @@ if __name__ == "__main__":
 
 
     if cover_image:
-        if disc_number == "0":
+        if disc_number == 0:
             app = first_disk()
             app.label_status_output["text"] = "Choose target drive or custom folder."
         else:
             app = second_disk()
-            app.label_status_output["text"] = "Target path " + target_folder + " found, start unzipping."
+            app.label_status_output["text"] = "Continue installation."
 
     else:
-        if disc_number == "0":
+        if disc_number == 0:
             app = first_disk_no_image()
             app.label_status_output["text"] = "Choose target drive or custom folder."
         else:
             app = second_disk_no_image()
-            app.label_status_output["text"] = "Target path " + target_folder + " found, start unzipping."
+            app.label_status_output["text"] = "Continue installation."
 
 
     app.mainloop()

@@ -94,8 +94,8 @@ def select_cover_image():
 
 
     cover_image_path = filedialog.askopenfilename(filetypes=(("Image files", ("*.png", "*.jpg")),("All Files", "*.*")))
-    if f"{temp_folder}/image.png" in os.listdir(home_path): # clean up any residual image.png from previous runs
-        os.remove(f"{temp_folder}/image.png")
+    if f"{resource_folder}/image.png" in os.listdir(home_path): # clean up any residual image.png from previous runs
+        os.remove(f"{resource_folder}/image.png")
 
     if cover_image_path:
         cover_image = True
@@ -112,10 +112,10 @@ def select_cover_image():
         # thumbnail() keeps the aspect ratio
         img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
         # save the copied and resized image
-        img.save(f"{home_path + temp_folder}\\image.png")
+        img.save(f"{home_path + resource_folder}\\image.png")
         os.remove("image_raw" + filetype)
 
-        app.image1_image = ImageTk.PhotoImage(Image.open(f"{home_path + temp_folder}\\image.png").resize((160, 120)))
+        app.image1_image = ImageTk.PhotoImage(Image.open(f"{home_path + resource_folder}\\image.png").resize((160, 120)))
         app.image1 = tk.Label(app, image=app.image1_image)
         app.image1.place(x=100, y=152, width=160, height=120)
         app.update()
@@ -146,7 +146,7 @@ def check_drive():
     disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space
     free_space = shutil.disk_usage(home_drive+":")[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
 
-    if not alt_game_path: # Spielorder aus Drop-down-menü lesen
+    if not alt_game_path:  # Spielorder aus Drop-down-menü lesen
         source_folder = games[1][games[0].index(app.optionmenu_game_var.get())][0] + ":/" + src
         print(source_folder)
         game_name = app.optionmenu_game_var.get()
@@ -185,10 +185,10 @@ def zip_commandline(zip_list, zip_file):
     list_file.close()
 
     zip_command = rf"{home_path}{resource_folder}\\" + rf"7z.exe a -t7z " + zip_file + " @listfile.txt"  # 7zip is multithreaded :-)
-    print(zip_command)
+    #print(zip_command)
     proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
-    print(output)
+    #print(output)
     lines = output.split("\\n")
     print(lines)
     if "Everything is Ok" in output:    #zipping succesfull, never had an error, so I don't know the error codes
@@ -200,6 +200,7 @@ def zip_commandline(zip_list, zip_file):
     return size
 
 def scan_tree (source_tree):
+    global disc_size
     file_tree = []
     file_tree_size = []
     tree = source_tree
@@ -213,6 +214,10 @@ def scan_tree (source_tree):
         elif os.path.isfile(os.path.join(tree, file_or_folder_name)) == True:
             file_tree.append(os.path.join(tree,file_or_folder_name))
             file_tree_size.append(os.path.getsize(os.path.join(tree,file_or_folder_name))) # read the files sizes >> optimizing the disc space
+            if os.path.getsize(os.path.join(tree,file_or_folder_name)) > disc_size:
+                app.label_status_output["text"] = "One of the files is larger than selected disc size."
+                app.update()
+                print("One of the files is larger than selected disc size.")
         else :
             print("file_or_folder_error")
 
@@ -238,7 +243,7 @@ def make_autorun():
     global home_path
     os.chdir(home_path)
     file = open(home_path + temp_folder + "\\autorun.inf", "a")
-    file.write("[AutoRun]\nopen=unzipper.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
+    file.write("[AutoRun]\nopen=setup.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
     os.chdir(source_folder)
 
@@ -292,7 +297,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
 
 #########################################
 def build_disc():
-    # Packs alle the additional files to teh disk and burns the disk via ImgBurns CLI interface.
+    # Packs alle the additional files to the disk and burns the disk via ImgBurns CLI interface.
     global disc_number
     global disc_size
     global disc_full
@@ -308,12 +313,20 @@ def build_disc():
     os.chdir(home_path)
     drive_letter = app.optionmenu_ODD_var.get()
     tray_control(drive_letter, "close")
-    b_files = f"{home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe"    # all single and additional files
-    for file in os.listdir(home_path + temp_folder):
-        b_files += f"|{home_path + temp_folder}\\" + file
-    print(b_files)
+    if disc_number == 0:
+        shutil.copy(f"{home_path + resource_folder}\\unzipper.exe", home_path + temp_folder + data_folder)
+        shutil.copy(f"{home_path + resource_folder}\\7z.exe", home_path + temp_folder + data_folder)
+        burn_files = f"{home_path + resource_folder}\\setup.exe"  # {home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe|{home_path + resource_folder}\\setup.exe"    # all single and additional files
+    else:
+        burn_files = '' # f"{home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe|{home_path + resource_folder}\\setup.exe"
+    if cover_image:
+        shutil.copy(f"{home_path + resource_folder}\\image.png",f"{home_path + temp_folder + data_folder}\\image.png")
 
-    os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + b_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
+    for file in os.listdir(home_path + temp_folder):
+        burn_files += f"|{home_path + temp_folder}\\" + file
+    #print(burn_files)
+
+    os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + burn_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
@@ -427,6 +440,7 @@ def new_disc():
         files, sizes, disc_number = zip_listed_tree(files, sizes, zip_name, disc_size, disc_number)
         os.chdir(home_path)
         tray_control(drive_letter,"open")
+        print(files)
         if len(files) == 0:
             append_to_config(config_file,"last_disc", 1)
         else:
@@ -609,6 +623,7 @@ class burn_window(tk.Toplevel):
 
     def on_button_burn(self):
         build_disc()
+        self.destroy()
 
 
 #########################################
