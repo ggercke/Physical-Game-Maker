@@ -157,15 +157,24 @@ def check_drive():
     if free_space > disc_size and disc_size != '':
         clear_temp(home_path + temp_folder, data_folder)
 
-        files, sizes = scan_tree(game_name)
-        game_size = sum(sizes)
-        if len(files) != 0:
-            new_disc()
-        else:
-            app.label_status_output["text"] = "No files found"
+        files, sizes, error = scan_tree(game_name)
+
+        if error == "disc_size":
+            print("One of the files is larger than selected disc size.")
+            reset("discs")
+            app.label_status_output["text"] = "One file is larger than selected disc size, try a bigger one. Resetting."
             app.update()
+
+        else:
+            game_size = sum(sizes)
+            if len(files) != 0:
+                new_disc()
+            else:
+                app.label_status_output["text"] = "No files found"
+                app.update()
+
     else:
-        app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size"
+        app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size."
         app.update()
 
 def abort():
@@ -174,6 +183,51 @@ def abort():
     global data_folder
     clear_temp(home_path + temp_folder, data_folder)
     app.destroy()    # schließt Programm und Fenster
+
+def reset(scope):
+    global drive_letter
+    global disc_size
+    global disc_name
+    global disc_number
+    global files
+    global sizes
+    global disc_full
+    global game_name
+    global game_size
+    global alt_game_path
+    global cover_image
+    global temp_folder
+    global data_folder
+
+    clear_temp(temp_folder, data_folder)
+
+    if f"{resource_folder}/image.png" in os.listdir(home_path): # clean up any residual image.png from previous runs
+        os.remove(f"{resource_folder}/image.png")
+    if scope in ["all", "image"]:
+        app.image1 = tk.Label(app, text="no_image_selected")
+        app.image1.place(x=100, y=152, width=160, height=120)
+    if scope in ["all", "game"]:
+        app.optionmenu_game_var.set("Select")
+    if scope in ["all", "discs"]:
+        app.optionmenu_disks_var.set(discs[0])
+    if scope in ["all", "drive"]:
+        app.optionmenu_ODD_var.set(ODD[0])
+
+
+    app.update()
+
+    drive_letter = ""
+    disc_size = 0
+    disc_name = ""
+    disc_number = 0
+    files = []
+    sizes = []
+    disc_full = False
+    game_name = ""
+    game_size = ""
+    alt_game_path = False  # Für alternative Spielordner oder nicht GOG Spiele
+    cover_image = False
+    app.update()
 
 #################################################
 def zip_commandline(zip_list, zip_file):
@@ -205,23 +259,24 @@ def scan_tree (source_tree):
     file_tree_size = []
     tree = source_tree
     file_or_folder = os.listdir(tree)
+    new_error = "none"
+    error = "none"
 
     for file_or_folder_name in file_or_folder:
         if os.path.isdir(os.path.join(tree, file_or_folder_name)) == True:  # is the "file" a folder, then go down one level
-            files, sizes = scan_tree(os.path.join(tree,file_or_folder_name))
+            files, sizes, new_error = scan_tree(os.path.join(tree,file_or_folder_name))
             file_tree.extend(files)
             file_tree_size.extend(sizes)
         elif os.path.isfile(os.path.join(tree, file_or_folder_name)) == True:
-            file_tree.append(os.path.join(tree,file_or_folder_name))
-            file_tree_size.append(os.path.getsize(os.path.join(tree,file_or_folder_name))) # read the files sizes >> optimizing the disc space
-            if os.path.getsize(os.path.join(tree,file_or_folder_name)) > disc_size:
-                app.label_status_output["text"] = "One of the files is larger than selected disc size."
-                app.update()
-                print("One of the files is larger than selected disc size.")
-        else :
+            file_tree.append(os.path.join(tree, file_or_folder_name))
+            file_tree_size.append(os.path.getsize(os.path.join(tree, file_or_folder_name))) # read the files sizes >> optimizing the disc space
+            if os.path.getsize(os.path.join(tree, file_or_folder_name)) > disc_size or new_error == "disc_size":
+                error = "disc_size"
+        else:
             print("file_or_folder_error")
 
-    return file_tree, file_tree_size
+
+    return file_tree, file_tree_size, error
 
 def clear_temp(temp_folder, data_folder):    #folder = home_path + folder
     if os.path.isdir(temp_folder):
@@ -285,7 +340,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
     zip_number = 0
     while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible
         zip_list, list_size, files, sizes = build_list(files, sizes, disc_size - used_space)
-        app.label_status_output["text"] = "zipping " + zip_name + str(disc_number) + "_" + str(zip_number) + ".7z"
+        app.label_status_output["text"] = "zipping " + "disc" + str(disc_number) + "_" + str(zip_number) + ".7z"
         app.update()
         zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z")
         zip_number = zip_number + 1
@@ -595,7 +650,7 @@ class main_window(tk.Tk):
         check_drive()
 
     def on_button_reset(self):
-        pass
+        reset("all")
 
     def on_button_select_image(self):
         select_cover_image()
