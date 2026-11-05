@@ -198,6 +198,7 @@ def reset(scope):
     global cover_image
     global temp_folder
     global data_folder
+    global source_folder
 
     clear_temp(temp_folder, data_folder)
 
@@ -208,6 +209,8 @@ def reset(scope):
         app.image1.place(x=100, y=152, width=160, height=120)
     if scope in ["all", "game"]:
         app.optionmenu_game_var.set("Select")
+        app.label_status_output["text"] = "Choose game and disc size"
+        app.optionmenu_game.config(state=tk.ACTIVE)
     if scope in ["all", "discs"]:
         app.optionmenu_disks_var.set(discs[0])
     if scope in ["all", "drive"]:
@@ -226,6 +229,7 @@ def reset(scope):
     game_name = ""
     game_size = ""
     alt_game_path = False  # Für alternative Spielordner oder nicht GOG Spiele
+    source_folder = ''
     cover_image = False
     app.update()
 
