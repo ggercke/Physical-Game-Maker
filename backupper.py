@@ -13,7 +13,6 @@ import tkinter as tk
 from tkinter import filedialog
 from PIL import Image, ImageTk
 
-from unzipper import data_folder
 
 testburn = "YES" # YES / NO
 
@@ -78,15 +77,16 @@ def alt_game_dir():
     # Um Spielordner zu backuppen, die nicht in den Standardordnern von GOG instaliert sind, oder wenn es sich nicht um GOG Spiele handelt
     source_folder = filedialog.askdirectory()
     game_name = os.path.basename(source_folder)
-    source_folder = source_folder[:-len(game_name)]
+    source_folder = os.path.dirname(source_folder)
+    if len(source_folder) == 3:  # to catch the error of a folder like D:\game becoming D:\ instead of D:\
+        source_folder = source_folder[:-1]
     if not source_folder == '':
         alt_game_path = True
         app.label_status_output["text"] = f"Selected game {game_name}"
         app.optionmenu_game.config(state=tk.DISABLED)  # Disables the dropdown menu to avoid double game selection
         app.update()
-    #print(source_folder)
+    print(source_folder)
     return
-
 
 def select_cover_image():
     # To select a cover image that is shown during reinstallation
@@ -133,27 +133,29 @@ def check_drive():
     #
     # Überprüft, ob genug Speicherplatz für die gewählte Diskgröße bereitsteht und erfasst die Gesamtgröße des Spielordners
     #
-    global home_drive
+    global temp_drive
     global home_path
     global games
     global disc_number
     global disc_size
     global files
     global sizes
+    global large_files
+    global large_file_sizes
     global source_folder
     global game_size
     global game_name
 
-    large_files = []  # for files that were to large, to fit on a whole disc uncompressed but do so compresed
-    large_file_sizes = []
 
+
+    file_too_big = False
 
     #print(home_drive)
     disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space
-    free_space = shutil.disk_usage(home_drive+":")[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
+    free_space = shutil.disk_usage(temp_drive)[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
 
     if not alt_game_path:  # Spielorder aus Drop-down-menü lesen
-        source_folder = games[1][games[0].index(app.optionmenu_game_var.get())][0] + ":/" + src
+        source_folder = os.path.dirname(games[1][games[0].index(app.optionmenu_game_var.get())])
         print(source_folder)
         game_name = app.optionmenu_game_var.get()
 
@@ -162,23 +164,29 @@ def check_drive():
     if free_space > disc_size and disc_size != '':
         clear_temp(temp_folder, data_folder)
 
-        files, sizes, error, error_files = scan_tree(tree_folder)
+        files, sizes, error_files = scan_tree(tree_folder)
+        print(f"error files {error_files}")
+        if len(error_files) > 0:
 
-        if error == "disc_size":
-            print("One of the files is larger than selected disc size.")
-            reset("discs")
-            app.label_status_output["text"] = "One file is larger than selected disc size, try a bigger one. Resetting."
-            app.update()
-            for i ,file in enumerate(error_files):
-                file_size = (test_compress(file,f"{temp_folder}large_file_{i}",disc_size))
+            for i, file in enumerate(error_files):
+                file_size = (test_compress(file,f"{temp_folder}\\large_file_{i}", disc_size))
                 if file_size < disc_size:
                     large_files.append(f"{temp_folder}large_file_{i}")
                     large_file_sizes.append(file_size)
-
+                    print("could compress large file")
+                else:
+                    print("One of the files is larger than selected disc size.")
+                    reset("discs")
+                    app.label_status_output["text"] = "One file is larger than selected disc size, try a bigger one. Resetting."
+                    app.update()
+                    file_too_big = True
+                    break
         else:
             game_size = sum(sizes)
-            if len(files) != 0:
+            if len(files) != 0 and not file_too_big:
                 new_disc()
+            elif file_too_big:  # remove zipped files, if still too big
+                clear_temp(temp_folder, data_folder)
             else:
                 app.label_status_output["text"] = "No files found"
                 app.update()
@@ -188,14 +196,14 @@ def check_drive():
         app.update()
 
 def test_compress(file, zip_file, disc_size):
-    zip_command = rf"{home_path}{resource_folder}\\" + rf"7z.exe a -t7z " + zip_file + " " + file  # 7zip is multithreaded :-)
+    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z {zip_file}.7z "{file}"'  # 7zip is multithreaded :-)
     proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
     # print(output)
     lines = output.split("\\n")
     print(lines)
     if "Everything is Ok" in output:  # zipping succesfull, never had an error, so I don't know the error codes
-        size = os.path.getsize(zip_file)
+        size = os.path.getsize(f"{zip_file}.7z")
     else:
         print("zip_error")
         size = 0
@@ -209,6 +217,8 @@ def test_compress(file, zip_file, disc_size):
 def abort():
     global temp_folder
     global data_folder
+    global drive_letter
+    tray_control(drive_letter, "close")
     clear_temp(temp_folder, data_folder)
     app.destroy()    # schließt Programm und Fenster
 
@@ -262,14 +272,14 @@ def reset(scope):
     app.update()
 
 def zip_commandline(zip_list, zip_file):
-    if os.path.isfile("listfile.txt"):
-        os.remove("listfile.txt")   # clear the old/non-existent file
-    list_file = open("listfile.txt", "a")   # create a txt file with the file list to zip it with 7zip
+    if os.path.isfile(f"{home_path + resource_folder}\\listfile.txt"):
+        os.remove(f"{home_path + resource_folder}\\listfile.txt")   # clear the old/non-existent file
+    list_file = open(f"{home_path + resource_folder}\\listfile.txt", "a")   # create a txt file with the file list to zip it with 7zip
     for file in zip_list:
         list_file.write(file + "\n")
     list_file.close()
 
-    zip_command = rf"{home_path}{resource_folder}\\" + rf"7z.exe a -t7z " + zip_file + " @listfile.txt"  # 7zip is multithreaded :-)
+    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z -mx9 -spf {zip_file} "@{home_path + resource_folder}\\listfile.txt"'  # 7zip is multithreaded :-)
     #print(zip_command)
     proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
@@ -278,7 +288,7 @@ def zip_commandline(zip_list, zip_file):
     print(lines)
     if "Everything is Ok" in output:    #zipping succesfull, never had an error, so I don't know the error codes
         size = os.path.getsize(zip_file)
-        os.remove("listfile.txt")
+        os.remove(f"{home_path + resource_folder}\\listfile.txt")
     else:
         print("zip_error")
         size = 0
@@ -290,19 +300,16 @@ def scan_tree (source_tree):
     file_tree_size = []
     tree = source_tree
     file_or_folder = os.listdir(tree)
-    new_error = "none"
-    error = "none"
     error_files = []
 
     for file_or_folder_name in file_or_folder:
         if os.path.isdir(os.path.join(tree, file_or_folder_name)) == True:  # is the "file" a folder, then go down one level
-            files, sizes, new_error, error_file = scan_tree(os.path.join(tree,file_or_folder_name))
+            files, sizes, error_file = scan_tree(os.path.join(tree,file_or_folder_name))
             file_tree.extend(files)
             file_tree_size.extend(sizes)
             error_files.extend(error_file)
         elif os.path.isfile(os.path.join(tree, file_or_folder_name)) == True:  # 'file' is a file, then append to list, or erro list, if too large.
-            if os.path.getsize(os.path.join(tree, file_or_folder_name)) > disc_size or new_error == "disc_size":
-                error = "disc_size"
+            if os.path.getsize(os.path.join(tree, file_or_folder_name)) > disc_size:
                 error_files.append(os.path.join(tree, file_or_folder_name))
             else:
                 file_tree.append(os.path.join(tree, file_or_folder_name))
@@ -312,7 +319,7 @@ def scan_tree (source_tree):
             print("file_or_folder_error")
 
 
-    return file_tree, file_tree_size, error, error_files
+    return file_tree, file_tree_size, error_files
 
 def clear_temp(temp_folder, data_folder):
     if os.path.isdir(temp_folder):
@@ -442,16 +449,26 @@ def build_list(files,sizes,disc_capacity): # zipt nur noch zu einer zipdatei, gi
     return (zip_list, list_size, files, sizes)
 
 def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
+    # zips as many files as possible into the space of one disc, returns reduced file and file size list
     global disc_full
     zip_number = 0
     used_space = 0
     zip_number = 0
-    while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible
+
+    if len(large_files) > 0:  # if single large files are present, they are put onto the disc first, then the rest is filled up with compressed smaller ones. One per disc.
+        for i, large_file in enumerate(large_files):
+            if large_file_sizes[i] <= disc_size:
+                used_space += large_file_sizes[i]  # mark the size of the file as used space
+                shutil.move(large_file[i], temp_folder + data_folder) # move the file from the temp into the data folder, where the other files are compressed into
+                del large_files[i]
+                del large_file_sizes[i]
+
+    while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible reliably
         zip_list, list_size, files, sizes = build_list(files, sizes, disc_size - used_space)
         app.label_status_output["text"] = "zipping " + "disc" + str(disc_number) + "_" + str(zip_number) + ".7z"
         app.update()
         zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z")
-        zip_number = zip_number + 1
+        zip_number += 1
         used_space = used_space + zipped_size
     disc_full = True
     app.label_status_output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
@@ -474,18 +491,17 @@ def build_disc():
 
     drive_letter = app.optionmenu_ODD_var.get()
     tray_control(drive_letter, "close")
+    print(disc_number)
     if disc_number == 0:
         shutil.copy(f"{home_path + resource_folder}\\unzipper.exe", temp_folder + data_folder)
         shutil.copy(f"{home_path + resource_folder}\\7z.exe", temp_folder + data_folder)
-        burn_files = f"{home_path + resource_folder}\\setup.exe"
-    else:
-        burn_files = ''
+
     if cover_image:
         shutil.copy(f"{home_path + resource_folder}\\image.png",f"{temp_folder + data_folder}\\image.png")
 
-    for file in os.listdir(temp_folder):
-        burn_files += f"|{temp_folder}\\" + file
-    #print(burn_files)
+    burn_files = f"{home_path + resource_folder}\\setup.exe|{temp_folder}\\autorun.inf"
+    burn_files += f"|{temp_folder + data_folder}\\"
+    print(burn_files)
 
     os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + burn_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
@@ -513,12 +529,12 @@ def new_disc():
     append_to_config(config_file,"disc_number", disc_number)
 
     make_autorun()
-    print(files)
+    #print(files)
     drive_letter = app.optionmenu_ODD_var.get()
     if len(files) != 0 and not disc_full:
         files, sizes, disc_number = zip_listed_tree(files, sizes, zip_name, disc_size, disc_number)
-        tray_control(drive_letter,"open")
-        print(files)
+        tray_control(drive_letter, "open")
+        #print(files)
         if len(files) == 0:
             append_to_config(config_file,"last_disc", 1)
         else:
@@ -717,7 +733,7 @@ unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
-temp_drive = "H:\\"
+temp_drive = "H:"
 temp_folder = temp_drive + "\\disc_temp"
 data_folder = "\\data"
 config_file = temp_folder + data_folder + "\\config.txt"
@@ -728,6 +744,8 @@ disc_name = ""
 disc_number = 0
 files = []
 sizes = []
+large_files = []  # for files that were too large, to fit on a whole disc uncompressed but do so if compressed
+large_file_sizes = []
 disc_full = False
 game_name = ""
 game_size = ""
@@ -743,8 +761,6 @@ check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script fol
 
 HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
 games = get_games(HDD, src, home_src)
-
-
 
 if source_folder == '':
 

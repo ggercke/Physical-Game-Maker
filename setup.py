@@ -59,7 +59,7 @@ def copy_and_start_unzipper(temp, drive, game):
     files = os.listdir(temp)
     if "unzipper.exe" in files and "7z.exe" in files:
 
-        subprocess.run(temp + "\\unzipper.exe")  # start the unzipper
+        subprocess.run(temp + "\\unzipper.exe", stdin=None, stdout=None, stderr=None, close_fds=True)  # start the unzipper
         app.root.destroy()  # exit setup script
 
 
