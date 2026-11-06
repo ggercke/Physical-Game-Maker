@@ -183,7 +183,6 @@ def check_drive():
                 app.label_status_output["text"] = "No files found"
                 app.update()
 
-
     else:
         app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size."
         app.update()
