@@ -13,6 +13,8 @@ import tkinter as tk
 from tkinter import filedialog
 from PIL import Image, ImageTk
 
+from unzipper import data_folder
+
 testburn = "YES" # YES / NO
 
 #################################################
@@ -129,7 +131,7 @@ def check_3rd_party_tools():
 
 def check_drive():
     #
-    # Überprüft ob genug Speicherplatz für die gewählte Diskgröße bereitsteht und erfasst die Gesamtgröße des Spielordners
+    # Überprüft, ob genug Speicherplatz für die gewählte Diskgröße bereitsteht und erfasst die Gesamtgröße des Spielordners
     #
     global home_drive
     global home_path
@@ -155,7 +157,7 @@ def check_drive():
     tree_folder = game_name
 
     if free_space > disc_size and disc_size != '':
-        clear_temp(home_path + temp_folder, data_folder)
+        clear_temp(temp_folder, data_folder)
 
         files, sizes, error = scan_tree(game_name)
 
@@ -177,11 +179,32 @@ def check_drive():
         app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size."
         app.update()
 
+def test_compress(file, zip_file, disc_size):
+    zip_command = rf"{home_path}{resource_folder}\\" + rf"7z.exe a -t7z " + zip_file + " " + file  # 7zip is multithreaded :-)
+    proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
+    output = str(proc)
+    # print(output)
+    lines = output.split("\\n")
+    print(lines)
+    if "Everything is Ok" in output:  # zipping succesfull, never had an error, so I don't know the error codes
+        size = os.path.getsize(zip_file)
+        if size < disc_size:
+            print("Datei ist komprimierbar")
+        else:
+            print("passt nicht")
+    else:
+        print("zip_error")
+        size = 0
+
+
+
+    return size
+
+
 def abort():
-    global home_path
     global temp_folder
     global data_folder
-    clear_temp(home_path + temp_folder, data_folder)
+    clear_temp(temp_folder, data_folder)
     app.destroy()    # schließt Programm und Fenster
 
 def reset(scope):
@@ -282,29 +305,21 @@ def scan_tree (source_tree):
 
     return file_tree, file_tree_size, error
 
-def clear_temp(temp_folder, data_folder):    #folder = home_path + folder
+def clear_temp(temp_folder, data_folder):
     if os.path.isdir(temp_folder):
         shutil.rmtree(temp_folder)
     os.mkdir(temp_folder)
     os.mkdir(temp_folder + data_folder)
 
 def append_to_config(config_file,config_argument, config_value):
-    global source_folder
-    global home_path
-    os.chdir(home_path + temp_folder)
     file = open(config_file, "a")
     file.write(config_argument + ";" + str(config_value) + "\n")
     file.close()
-    os.chdir(source_folder)
 
 def make_autorun():
-    global source_folder
-    global home_path
-    os.chdir(home_path)
-    file = open(home_path + temp_folder + "\\autorun.inf", "a")
+    file = open(temp_folder + "\\autorun.inf", "a")
     file.write("[AutoRun]\nopen=setup.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
-    os.chdir(source_folder)
 
 #################################################
 def build_list(files,sizes,disc_capacity): # zipt nur noch zu einer zipdatei, gibt zu zippende liste aus
@@ -369,20 +384,19 @@ def build_disc():
     app.button_start.configure(text="Close tray and burn", command='')  # so the process can't be messed up while running
     app.update()
 
-    os.chdir(home_path)
     drive_letter = app.optionmenu_ODD_var.get()
     tray_control(drive_letter, "close")
     if disc_number == 0:
-        shutil.copy(f"{home_path + resource_folder}\\unzipper.exe", home_path + temp_folder + data_folder)
-        shutil.copy(f"{home_path + resource_folder}\\7z.exe", home_path + temp_folder + data_folder)
-        burn_files = f"{home_path + resource_folder}\\setup.exe"  # {home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe|{home_path + resource_folder}\\setup.exe"    # all single and additional files
+        shutil.copy(f"{home_path + resource_folder}\\unzipper.exe", temp_folder + data_folder)
+        shutil.copy(f"{home_path + resource_folder}\\7z.exe", temp_folder + data_folder)
+        burn_files = f"{home_path + resource_folder}\\setup.exe"
     else:
-        burn_files = '' # f"{home_path + resource_folder}\\unzipper.exe|{home_path + resource_folder}\\7z.exe|{home_path + resource_folder}\\setup.exe"
+        burn_files = ''
     if cover_image:
-        shutil.copy(f"{home_path + resource_folder}\\image.png",f"{home_path + temp_folder + data_folder}\\image.png")
+        shutil.copy(f"{home_path + resource_folder}\\image.png",f"{temp_folder + data_folder}\\image.png")
 
-    for file in os.listdir(home_path + temp_folder):
-        burn_files += f"|{home_path + temp_folder}\\" + file
+    for file in os.listdir(temp_folder):
+        burn_files += f"|{temp_folder}\\" + file
     #print(burn_files)
 
     os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + burn_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
@@ -486,7 +500,7 @@ def new_disc():
     global drive_letter
     app.button_start.configure(command='')  # so the process can't be messed up while running, keep previous text
     app.update()
-    clear_temp(home_path + temp_folder, data_folder)
+    clear_temp(temp_folder, data_folder)
 
     append_to_config(config_file, "game_name", game_name)
     append_to_config(config_file, "game_size", game_size)
@@ -497,7 +511,6 @@ def new_disc():
     drive_letter = app.optionmenu_ODD_var.get()
     if len(files) != 0 and not disc_full:
         files, sizes, disc_number = zip_listed_tree(files, sizes, zip_name, disc_size, disc_number)
-        os.chdir(home_path)
         tray_control(drive_letter,"open")
         print(files)
         if len(files) == 0:
@@ -698,10 +711,11 @@ unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
-temp_folder = "\\disc_temp"
+temp_drive = "H:\\"
+temp_folder = temp_drive + "\\disc_temp"
 data_folder = "\\data"
-config_file = "data\\config.txt"
-zip_name = home_path + temp_folder + data_folder + "\\disc"
+config_file = temp_folder + data_folder + "\\config.txt"
+zip_name = temp_folder + data_folder + "\\disc"
 drive_letter = ""
 disc_size = 0
 disc_name = ""
