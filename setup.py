@@ -30,9 +30,9 @@ def read_config(config_file):
 def argument_of(config, argument):
     return config[1][config[0].index(argument)]
 
-def write_setup_config(temp, drive, game):
+def write_setup_config(temp, drive, game, disc_number):
     marker_file = open(temp + "\\Game_Disc_Backupper_installer.txt", "w")
-    marker_file.write("disc_drive;" + drive + "\n" + "game_name;" + game)
+    marker_file.write("disc_drive;" + drive + "\n" + "game_name;" + game + "\n" + "disc_number;" + disc_number + "\n")
     marker_file.close()
 
 
@@ -46,14 +46,15 @@ config = read_config(config_file)
 
 
 game_name = argument_of(config,"game_name")
+disc_number = argument_of(config, "disc_number")
 
 temp_dir = tempfile.gettempdir()
 print(temp_dir)
 
 
 
-def copy_and_start_unzipper(temp, drive, game):
-    write_setup_config(temp, drive, game)
+def copy_and_start_unzipper(temp, drive, game, disc_number):
+    write_setup_config(temp, drive, game, disc_number)
     shutil.copy(data_folder + "\\unzipper.exe", temp)
     shutil.copy(data_folder + "\\7z.exe", temp)
     files = os.listdir(temp)
@@ -78,7 +79,7 @@ class setup:
         self.button_start.place(x=67, y=70, width=96, height=32)
 
     def on_button_start(self):
-        copy_and_start_unzipper(temp_dir, cwd_drive, game_name)
+        copy_and_start_unzipper(temp_dir, cwd_drive, game_name, disc_number)
 
 
 if __name__ == "__main__":

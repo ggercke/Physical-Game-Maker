@@ -456,6 +456,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
     zip_number = 0
 
     if len(large_files) > 0:  # if single large files are present, they are put onto the disc first, then the rest is filled up with compressed smaller ones. One per disc.
+        print("inserting large file")
         for i, large_file in enumerate(large_files):
             if large_file_sizes[i] <= disc_size:
                 used_space += large_file_sizes[i]  # mark the size of the file as used space

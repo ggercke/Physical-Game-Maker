@@ -50,14 +50,19 @@ def get_tragets(drives, src, home_src):
 def next_disc():
     global config
     global disc_number
+    global new_disc
     config = read_config(config_file)
 
-    if argument_of(config, "disc_number") == disc_number + 1:
+    print(disc_number)
+    if int(argument_of(config, "disc_number")) == disc_number + 1 and not new_disc:
+        print("found next disc")
         disc_number += 1
-        delete_from_config(setup_config, "disc_number")
-        append_to_config(setup_config, "disc_number", disc_number)
+        delete_from_config(setup_config_file, "disc_number")
+        append_to_config(setup_config_file, "disc_number", disc_number)
+        new_disc = True
         return True
     else:
+        print("wrong disc")
         return False
 
 def read_config(config_file):
@@ -205,7 +210,7 @@ def unzip():
         for file in files:
             if ".7z" in file:  # To prevent error on e.g. image.png
                 i+= 1
-                app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n)
+                app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-3)
                 app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
                 zip_command = [rf"{script_folder}\\7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
@@ -238,9 +243,10 @@ def check_drive():
     if not alt_game_path:
         target_drive = app.optionmenu_drive_var.get() + ":\\"  # z.B. D:\
         target_folder = folder_path[folder_drive.index(app.optionmenu_drive_var.get())]
-        #print(f"Target folder {target_folder}")
+
 
     print("target drive: " + target_drive)
+    print(f"Target folder {target_folder}")
     free_space = shutil.disk_usage(target_drive)[2]  # freier Speicherplatz auf Laufwerk
     if free_space < int(argument_of(config, "game_size")):
         app.label_status_output["text"] = "Not enough drive space, choose different drive."
@@ -250,6 +256,7 @@ def check_drive():
         app.label_status_output["text"] = "Drive space OK, starting to unzip."
         print("Drive space OK, starting to unzip.")
         app.update()
+        append_to_config(setup_config_file, "location", target_folder)
         unzip()
 
 
@@ -299,8 +306,8 @@ target_folder = ''
 script_folder = os.getcwd()  # path where the unzipper and 7z.exe reside
 
 
-setup_config = "Game_Disc_Backupper_installer.txt"
-setup_config = read_config(setup_config)
+setup_config_file = "Game_Disc_Backupper_installer.txt"
+setup_config = read_config(setup_config_file)
 
 disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive
 
@@ -315,7 +322,7 @@ alt_game_path = False
 cover_image = cover_image_check(data_folder)
 game_name = argument_of(setup_config,"game_name")
 
-
+new_disc = False
 
 
 
@@ -324,8 +331,10 @@ drives = get_drives()
 folder_drive, folder_path = get_tragets(drives, src, home_src)
 print(folder_path)
 
-disc_number = 0
-
+disc_number = int(argument_of(config, "disc_number"))
+if disc_number > 0:
+    target_folder = argument_of(setup_config, "location")
+    print(target_folder)
 ##########################################################################
 # Begin of UI
 
@@ -574,6 +583,7 @@ class next_disc_dialogue(tk.Toplevel):
 
     def on_button_start(self):
         if next_disc() == True:
+            app = second_disk()
             self.destroy()
 
 if __name__ == "__main__":
