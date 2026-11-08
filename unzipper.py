@@ -48,24 +48,27 @@ def get_targets(drives, src, home_src):
 def next_disc():
     global config
     global disc_number
+    global game_name
     config = read_config(config_file)
 
     print(disc_number)
-    if int(argument_of(config, "disc_number")) == disc_number + 1 and not new_disc:
+    if int(argument_of(config, "disc_number")) == disc_number + 1  and argument_of(config, "game_name") == game_name and not new_disc:
         print("found next disc")
         disc_number += 1
         delete_from_config(setup_config_file, "disc_number")
         append_to_config(setup_config_file, "disc_number", disc_number)
+        app.label_status_output.configure(bg="#ffffff")
+        app.update()
         unzip()
     else:
         print("wrong disc")
-
-
 
 def next_disc_dialogue():
     global disc_number
     app.label_status_output["text"] = f"Please insert disc numer {disc_number + 1} and press OK"
     app.button_start.config(text="OK", command=next_disc)
+    app.label_status_output.configure(bg="#fdcc0d")
+    ToolTip(app.button_start, "Check for the next disc and continue installation.")
     app.update()
 
 def read_config(config_file):
@@ -246,24 +249,26 @@ def check_drive():
     global target_folder
     global game_name
 
-    if not alt_game_path:
-        target_drive = app.optionmenu_drive_var.get() + ":\\"  # z.B. D:\
-        target_folder = folder_path[folder_drive.index(app.optionmenu_drive_var.get())]
+    if app.optionmenu_drive_var != '' or alt_game_path:
+
+        if not alt_game_path:
+            target_drive = app.optionmenu_drive_var.get() + ":\\"  # z.B. D:\
+            target_folder = folder_path[folder_drive.index(app.optionmenu_drive_var.get())]
 
 
-    print("target drive: " + target_drive)
-    print(f"Target folder {target_folder}")
-    free_space = shutil.disk_usage(target_drive)[2]  # freier Speicherplatz auf Laufwerk
-    if free_space < int(argument_of(config, "game_size")):
-        app.label_status_output["text"] = "Not enough drive space, choose different drive."
-        app.update()
-    else:
+        print("target drive: " + target_drive)
+        print(f"Target folder {target_folder}")
+        free_space = shutil.disk_usage(target_drive)[2]  # freier Speicherplatz auf Laufwerk
+        if free_space < int(argument_of(config, "game_size")):
+            app.label_status_output["text"] = "Not enough drive space, choose different drive."
+            app.update()
+        else:
 
-        app.label_status_output["text"] = "Drive space OK, starting to unzip."
-        print("Drive space OK, starting to unzip.")
-        app.update()
-        append_to_config(setup_config_file, "location", target_folder)
-        unzip()
+            app.label_status_output["text"] = "Drive space OK, starting to unzip."
+            print("Drive space OK, starting to unzip.")
+            app.update()
+            append_to_config(setup_config_file, "location", target_folder)
+            unzip()
 
 def alt_game_dir():
     global target_folder
@@ -480,7 +485,7 @@ class first_disk_no_image(tk.Tk):
         self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=65, width=80, height=30)
 
-        self.label_status_output = tk.Label(self, text="Choose GOG drive or custom path for installation.", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="label", bg="#ffffff")
         self.label_status_output.place(x=85, y=65, width=300, height=30)
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
@@ -529,26 +534,6 @@ class second_disk_no_image(tk.Tk):
     def on_button_start(self):
         unzip()
 
-"""
-class next_disc_dialogue(tk.Toplevel):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.title("Next Disc")
-        self.geometry("230x120")
-
-
-        self.label = tk.Label(self, text=f"Please insert disc numer {disc_number + 1} and press OK")
-        self.label.place(x=15, y=15, width=200, height=90)
-
-
-        self.button_start = tk.Button(self, text="OK", command=self.on_button_start)
-        self.button_start.place(x=67, y=70, width=96, height=32)
-
-    def on_button_start(self):
-        new_disc = next_disc()
-        if new_disc:
-            self.destroy()
-"""
 #################################################################################
 # Programm start
 # define variables
