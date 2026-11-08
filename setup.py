@@ -30,8 +30,8 @@ def read_config(config_file):
 def argument_of(config, argument):
     return config[1][config[0].index(argument)]
 
-def write_setup_config(temp, drive, game, disc_number):
-    marker_file = open(temp + "\\Game_Disc_Backupper_installer.txt", "w")
+def write_setup_config(folder, drive, game, disc_number):
+    marker_file = open(folder + setup_config_file, "w")
     marker_file.write("disc_drive;" + drive + "\n" + "game_name;" + game + "\n" + "disc_number;" + disc_number + "\n")
     marker_file.close()
 
@@ -49,18 +49,25 @@ game_name = argument_of(config,"game_name")
 disc_number = argument_of(config, "disc_number")
 
 temp_dir = tempfile.gettempdir()
-print(temp_dir)
-
+#print(temp_dir)
+programm_folder = temp_dir + "\\Physical_Game_Maker_Installer"
+setup_config_file = "\\setup_config.txt"
 
 
 def copy_and_start_unzipper(temp, drive, game, disc_number):
-    write_setup_config(temp, drive, game, disc_number)
-    shutil.copy(data_folder + "\\unzipper.exe", temp)
-    shutil.copy(data_folder + "\\7z.exe", temp)
-    files = os.listdir(temp)
-    if "unzipper.exe" in files and "7z.exe" in files:
+    if os.path.isdir(programm_folder):
+        shutil.rmtree(programm_folder)
 
-        subprocess.run(temp + "\\unzipper.exe", stdin=None, stdout=None, stderr=None, close_fds=True)  # start the unzipper
+    # Copies the files that are needed for installation into the temporary programm folder
+    os.mkdir(programm_folder)
+    write_setup_config(programm_folder, drive, game, disc_number)
+    shutil.copy(data_folder + "\\unzipper.exe", programm_folder)
+    shutil.copy(data_folder + "\\7z.exe", programm_folder)
+    if "image.png" in os.listdir(data_folder):
+        shutil.copy(data_folder + "\\image.png", programm_folder)
+    files = os.listdir(programm_folder)
+    if "unzipper.exe" in files and "7z.exe" in files:
+        subprocess.Popen(rf"{programm_folder}\unzipper.exe")  # start the unzipper ??????????????????????????
         app.root.destroy()  # exit setup script
 
 
@@ -68,15 +75,15 @@ class setup:
     def __init__(self, root):
         self.root = root
         root.title("Setup")
-        root.geometry("230x120")
+        root.geometry("230x150")
 
 
         self.label = tk.Label(root, text=f"Setup for \n {game_name}")
         self.label.place(x=15, y=15, width=200, height=90)
 
 
-        self.button_start = tk.Button(root, text="start", command=self.on_button_start)
-        self.button_start.place(x=67, y=70, width=96, height=32)
+        self.button_start = tk.Button(root, text="Start", command=self.on_button_start)
+        self.button_start.place(x=67, y=100, width=96, height=32)
 
     def on_button_start(self):
         copy_and_start_unzipper(temp_dir, cwd_drive, game_name, disc_number)

@@ -29,8 +29,7 @@ def get_drives():
 
     return harddisk_drives
 
-
-def get_tragets(drives, src, home_src):
+def get_targets(drives, src, home_src):
     folder_drives = []
     folder_path = []
 
@@ -46,11 +45,9 @@ def get_tragets(drives, src, home_src):
             folder_path.append(home_path)
     return folder_drives, folder_path
 
-
 def next_disc():
     global config
     global disc_number
-    global new_disc
     config = read_config(config_file)
 
     print(disc_number)
@@ -59,11 +56,17 @@ def next_disc():
         disc_number += 1
         delete_from_config(setup_config_file, "disc_number")
         append_to_config(setup_config_file, "disc_number", disc_number)
-        new_disc = True
-        return True
+        unzip()
     else:
         print("wrong disc")
-        return False
+
+
+
+def next_disc_dialogue():
+    global disc_number
+    app.label_status_output["text"] = f"Please insert disc numer {disc_number + 1} and press OK"
+    app.button_start.config(text="OK", command=next_disc)
+    app.update()
 
 def read_config(config_file):
     config_file = open(config_file, 'r')
@@ -84,7 +87,6 @@ def read_config(config_file):
 def argument_of(config, argument):
     return config[1][config[0].index(argument)]
 
-
 def append_to_config(config_file,config_argument, config_value):
     file = open(config_file, "a")
     file.write(config_argument + ";" + str(config_value) + "\n")
@@ -98,11 +100,13 @@ def delete_from_config(config_file, config_argument):
         file.writelines(lines)
         file.truncate()
 
-def cover_image_check(data_folder):
-    return "image.png" in os.listdir(data_folder)
+def cover_image_check(folder):
+    return "image.png" in os.listdir(folder)
 
 def abort():
+    global running
     app.destroy()  # schließt Programm und Fenster
+    running = False
 
 def tray_control(laufwerk="D", aktion="open"):
     # Opens or closes the drive tray
@@ -209,8 +213,11 @@ def unzip():
         n = len(files)
         for file in files:
             if ".7z" in file:  # To prevent error on e.g. image.png
-                i+= 1
-                app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-3)
+                i += 1
+                if disc_number == 0:  # To correct the number of displayed filed progress. Don't count the resource files.
+                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-3)
+                else:
+                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-1)
                 app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
                 zip_command = [rf"{script_folder}\\7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
@@ -226,14 +233,13 @@ def unzip():
         if argument_of(config, "last_disc") == "1":
             tray_control(disc_drive, "open")
             app.label_status_output["text"] = "All files extracted."
-            os.remove(os.path.join(script_folder, "Game_Disc_Backupper_installer.txt"))
+            os.remove(os.path.join(script_folder, setup_config_file))
             app.update()
 
         else:
             tray_control(disc_drive, "open")
             disc_number = int(argument_of(config, "disc_number"))
             next_disc_dialogue()
-
 
 def check_drive():
     global target_drive
@@ -259,8 +265,6 @@ def check_drive():
         append_to_config(setup_config_file, "location", target_folder)
         unzip()
 
-
-
 def alt_game_dir():
     global target_folder
     global target_drive
@@ -278,64 +282,23 @@ def alt_game_dir():
         app.update()
     return
 
+def reset():
+    # Reset the selected installation folder or path
+    global folder_drive
+    global alt_game_path
+    global target_folder
+    global target_drive
 
+    app.optionmenu_drive_var.set(folder_drive[0])
+    app.update()
 
-"""
-def chek_for_launcher():
-    # to detect, if Steam is running. Steam needs to be restarted, to detect reinstalled game
-    return "steamwebhelper.exe" in (p.name() for p in psutil.process_iter())
-"""
+    alt_game_path = False  # Für alternative Spielordner oder nicht GOG Spiele
+    target_drive = ''
+    target_folder = ''
+    app.label_status_output["text"] = "Choose target drive or custom folder."
+
 #################################################################################
-#################################################################################
-# Programm start
-# define variables
 
-"""def is_admin():
-    try:
-        return ctypes.windll.shell32.IsUserAnAdmin()
-    except:
-        return False
-
-if not is_admin():
-    # Startet das Skript neu mit Admin-Rechten
-    ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, " ".join(sys.argv), None, 1)
-    sys.exit() # Beendet die aktuelle Instanz ohne Admin-Rechte
-"""
-target_drive = ''
-target_folder = ''
-script_folder = os.getcwd()  # path where the unzipper and 7z.exe reside
-
-
-setup_config_file = "Game_Disc_Backupper_installer.txt"
-setup_config = read_config(setup_config_file)
-
-disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive
-
-data_folder = disc_drive + ":\\data"  # where the compressed game data lies
-config_file = data_folder + "\\config.txt"
-config = read_config(config_file)
-print(config)
-
-src = "GOG Games"  # die beiden Möglichkeiten, wo GOG-Spiele installiert sein können
-home_src = "Program Files (x86)\GOG Galaxy\Games"
-alt_game_path = False
-cover_image = cover_image_check(data_folder)
-game_name = argument_of(setup_config,"game_name")
-
-new_disc = False
-
-
-
-
-drives = get_drives()
-folder_drive, folder_path = get_tragets(drives, src, home_src)
-print(folder_path)
-
-disc_number = int(argument_of(config, "disc_number"))
-if disc_number > 0:
-    target_folder = argument_of(setup_config, "location")
-    print(target_folder)
-##########################################################################
 # Begin of UI
 
 class ToolTip:
@@ -421,7 +384,7 @@ class first_disk(tk.Tk):
         ToolTip(self.button_start, "Start installation.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open(data_folder + "\\image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(script_folder + "\\image.png").resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
@@ -466,7 +429,7 @@ class second_disk(tk.Tk):
         self.button_start.place(x=294, y=330, width=96, height=32)
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open(data_folder + "\\image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(script_folder + "\\image.png").resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
@@ -517,12 +480,12 @@ class first_disk_no_image(tk.Tk):
         self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=65, width=80, height=30)
 
-        self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
+        self.label_status_output = tk.Label(self, text="Choose GOG drive or custom path for installation.", bg="#ffffff")
         self.label_status_output.place(x=85, y=65, width=300, height=30)
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
         self.button_reset.place(x=85, y=105, width=96, height=32)
-        ToolTip(self.button_reset, "Reset custom game location.")
+        ToolTip(self.button_reset, "Reset game location.")
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -534,7 +497,7 @@ class first_disk_no_image(tk.Tk):
         check_drive()
 
     def on_button_reset(self):
-        pass
+        reset()
 
 
 class second_disk_no_image(tk.Tk):
@@ -566,7 +529,7 @@ class second_disk_no_image(tk.Tk):
     def on_button_start(self):
         unzip()
 
-
+"""
 class next_disc_dialogue(tk.Toplevel):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -582,30 +545,73 @@ class next_disc_dialogue(tk.Toplevel):
         self.button_start.place(x=67, y=70, width=96, height=32)
 
     def on_button_start(self):
-        if next_disc() == True:
-            app = second_disk()
+        new_disc = next_disc()
+        if new_disc:
             self.destroy()
+"""
+#################################################################################
+# Programm start
+# define variables
+os.chdir(r"C:\Users\Gerri\AppData\Local\Temp\Physical_Game_Maker_Installer") ####### nur zum testen
+
+target_drive = ''
+target_folder = ''
+script_folder = os.getcwd()  # path where the unzipper and 7z.exe reside
+
+src = "GOG Games"  # the both possible standard installation paths of GOG games
+home_src = "Program Files (x86)\\GOG Galaxy\\Games"
+alt_game_path = False
+new_disc = True
+running = True
+
+# Read the configs that were created by setup.exe and the config from the disc
+setup_config_file = "setup_config.txt"
+setup_config = read_config(setup_config_file)
+
+disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive, where setup was started from
+
+data_folder = disc_drive + ":\\data"  # where the compressed game data lies
+config_file = data_folder + "\\config.txt"
+config = read_config(config_file)
+print(config)
+
+
+
+
+cover_image = cover_image_check(script_folder)
+game_name = argument_of(setup_config,"game_name")
+
+drives = get_drives()  # get the HDDs installed on the computer
+folder_drive, folder_path = get_targets(drives, src, home_src)
+print(folder_path)
+
+disc_number = int(argument_of(config, "disc_number"))
+if disc_number > 0:
+    target_folder = argument_of(setup_config, "location")
+    print(target_folder)
+##########################################################################
+
 
 if __name__ == "__main__":
 
+    while running:
+        if new_disc:
+            print("starting")
+            if cover_image:
+                if disc_number == 0:
+                    app = first_disk()
+                    app.label_status_output["text"] = "Choose target drive or custom folder."
+                else:
+                    app = second_disk()
+                    app.label_status_output["text"] = "Continue installation."
 
+            else:
+                if disc_number == 0:
+                    app = first_disk_no_image()
+                    app.label_status_output["text"] = "Choose target drive or custom folder."
+                else:
+                    app = second_disk_no_image()
+                    app.label_status_output["text"] = "Continue installation."
 
-
-    if cover_image:
-        if disc_number == 0:
-            app = first_disk()
-            app.label_status_output["text"] = "Choose target drive or custom folder."
-        else:
-            app = second_disk()
-            app.label_status_output["text"] = "Continue installation."
-
-    else:
-        if disc_number == 0:
-            app = first_disk_no_image()
-            app.label_status_output["text"] = "Choose target drive or custom folder."
-        else:
-            app = second_disk_no_image()
-            app.label_status_output["text"] = "Continue installation."
-
-
-    app.mainloop()
+            new_disc = False
+            app.mainloop()

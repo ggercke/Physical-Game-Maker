@@ -220,6 +220,7 @@ def abort():
     global drive_letter
     tray_control(drive_letter, "close")
     clear_temp(temp_folder, data_folder)
+    os.remove(f"{home_path + resource_folder}\\image.png")
     app.destroy()    # schließt Programm und Fenster
 
 def reset(scope):
@@ -269,7 +270,6 @@ def reset(scope):
     alt_game_path = False  # Für alternative Spielordner oder nicht GOG Spiele
     source_folder = ''
     cover_image = False
-    app.update()
 
 def zip_commandline(zip_list, zip_file):
     if os.path.isfile(f"{home_path + resource_folder}\\listfile.txt"):
