@@ -1,6 +1,6 @@
-# Game Disk Backupper by ggercke
-# version 0.9
-# Original code self developed, now improved and expanded with help of ChatGPT (help annotated in functions)
+# Physical Game Maker by ggercke
+# version 0.9.1
+# Original code self developed, now improved and expanded with help of ChatGPT and Google Gemini (help annotated in functions)
 #
 
 
@@ -276,7 +276,9 @@ def reset(scope):
     source_folder = ''
     cover_image = False
 
-def zip_commandline(zip_list, zip_file):
+def zip_commandline(zip_list, zip_file, chunk_size):
+    global game_size
+
     if os.path.isfile(os.path.join(home_path, resource_folder, "listfile.txt")):
         os.remove(os.path.join(home_path, resource_folder, "listfile.txt"))   # clear the old/non-existent file
     list_file = open(os.path.join(home_path, resource_folder, "listfile.txt"), "a")   # create a txt file with the file list to zip it with 7zip
@@ -325,7 +327,14 @@ def zip_commandline(zip_list, zip_file):
                         # flush=True erzwingt sofortige Anzeige in jeder IDE (VS Code, PyCharm etc.)
                         print(f"Fortschritt: {percent}%", flush=True)
                         app.zip_progress.set(percent)
+
+                        # Shows the realtime progress for this zipfile, the current disc and the whole game in total - by me
+                        percent = chunk_size / int(game_size)
+                        if not percent == 0:
+                            app.progressbar_game.step(chunk_size / int(game_size) * percent)
+                            app.progressbar_disc.step(chunk_size / int(disc_size) * percent)
                         app.update()
+
                         last_percent = percent
                 buffer = ""
 
@@ -498,6 +507,7 @@ def build_list(files,sizes,disc_capacity): # zipt nur noch zu einer zipdatei, gi
 def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
     # zips as many files as possible into the space of one disc, returns reduced file and file size list
     global disc_full
+    global disc_percent
     zip_number = 0
     used_space = 0
     zip_number = 0
@@ -512,19 +522,18 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
                 del large_file_sizes[i]
 
     while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible reliably
-        percent = int(used_space / disc_size * 100)
-        app.disc_progress.set(percent)
-        app.update()
-
-
         zip_list, list_size, files, sizes = build_list(files, sizes, disc_size - used_space)
         app.label_status_output["text"] = "zipping " + "disc" + str(disc_number) + "_" + str(zip_number) + ".7z"
         app.update()
-        zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z")
+        zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z", list_size)
         zip_number += 1
+
+        disc_percent += int(zipped_size / int(disc_size) * 100)
+        app.disc_progress.set(disc_percent)
+        app.update()
+
+
         used_space = used_space + zipped_size
-
-
 
     disc_full = True
     app.label_status_output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
@@ -571,12 +580,14 @@ def new_disc():
     global files
     global sizes
     global disc_number
+    global disc_percent
     global disc_size
     global disc_full
     global game_name
     global game_size
     global drive_letter
     app.button_start.configure(command='')  # so the process can't be messed up while running, keep previous text
+    disc_percent = 0
     app.update()
     clear_temp(temp_folder, data_folder)
 
@@ -589,16 +600,14 @@ def new_disc():
     drive_letter = app.optionmenu_ODD_var.get()
     if len(files) != 0 and not disc_full:
         files, sizes, disc_number = zip_listed_tree(files, sizes, zip_name, disc_size, disc_number)
+        app.disc_progress.set(100)
+        app.update()
         tray_control(drive_letter, "open")
         #print(files)
         if len(files) == 0:
             append_to_config(config_file,"last_disc", 1)
         else:
             append_to_config(config_file,"last_disc", 0)
-
-        percent = int((1 - sum(sizes)/ int(game_size)) * 100)
-        app.game_progress.set(percent)
-        app.update()
 
         burn_window()  # open secondary window for burning process
 
@@ -817,6 +826,7 @@ config_file = os.path.join(temp_folder, data_folder, "config.txt")
 zip_name = os.path.join(temp_folder, data_folder, "disc")
 drive_letter = ""
 disc_size = 0
+disc_percent = 0
 disc_name = ""
 disc_number = 0
 files = []
