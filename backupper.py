@@ -324,6 +324,8 @@ def zip_commandline(zip_list, zip_file):
                     if percent != last_percent:
                         # flush=True erzwingt sofortige Anzeige in jeder IDE (VS Code, PyCharm etc.)
                         print(f"Fortschritt: {percent}%", flush=True)
+                        app.zip_progress.set(percent)
+                        app.update()
                         last_percent = percent
                 buffer = ""
 
@@ -510,12 +512,20 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
                 del large_file_sizes[i]
 
     while used_space <= disc_size and len(files) != 0 and min(sizes) <= disc_size - used_space:   # create progressional smaller zip files, to use the disc space optimally, zip size prediction is not possible reliably
+        percent = int(used_space / disc_size * 100)
+        app.disc_progress.set(percent)
+        app.update()
+
+
         zip_list, list_size, files, sizes = build_list(files, sizes, disc_size - used_space)
         app.label_status_output["text"] = "zipping " + "disc" + str(disc_number) + "_" + str(zip_number) + ".7z"
         app.update()
         zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z")
         zip_number += 1
         used_space = used_space + zipped_size
+
+
+
     disc_full = True
     app.label_status_output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
     app.update()
@@ -586,6 +596,10 @@ def new_disc():
         else:
             append_to_config(config_file,"last_disc", 0)
 
+        percent = int((1 - sum(sizes)/ int(game_size)) * 100)
+        app.game_progress.set(percent)
+        app.update()
+
         burn_window()  # open secondary window for burning process
 
     elif len(files) == 0:
@@ -647,7 +661,7 @@ class main_window(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title("Physical Game Maker")
-        self.geometry("520x400")
+        self.geometry("520x460")
         self.update_idletasks()
         self.geometry(
             f"+{(self.winfo_screenwidth() - 520) // 2}"
@@ -690,15 +704,15 @@ class main_window(tk.Tk):
         self.label4.place(x=0, y=108, width=80, height=30)
         # End program
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=300, y=353, width=96, height=32)
+        self.button_close.place(x=300, y=413, width=96, height=32)
         ToolTip(self.button_close, "End program.")
         # Start file scan and packing
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=410, y=353, width=96, height=32)
+        self.button_start.place(x=410, y=413, width=96, height=32)
         ToolTip(self.button_start, "Start packing of game and burn process.")
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=190, y=353, width=96, height=32)
+        self.button_reset.place(x=190, y=413, width=96, height=32)
         ToolTip(self.button_reset, "Reset custom game location and cover image.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
@@ -718,13 +732,28 @@ class main_window(tk.Tk):
         self.label7.place(x=10, y=152, width=90, height=26)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=313, width=90, height=26)
+        self.label8.place(x=0, y=373, width=90, height=26)
 
         self.label_status_output = tk.Label(self, text="Choose game and disc size", bg="#ffffff")
-        self.label_status_output.place(x=100, y=313, width=410, height=30)
+        self.label_status_output.place(x=100, y=373, width=410, height=30)
 
-        self.progressbar1 = ttk.Progressbar(self, orient="horizontal", mode="determinate")
-        self.progressbar1.place(x=100, y=290, width=410, height=20)
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=290, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate", variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=290, width=410, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=320, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate", variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=320, width=410, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=350, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate", variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=350, width=410, height=20)
 
 
     def on_button_search_folder(self):
