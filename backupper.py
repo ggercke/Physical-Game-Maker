@@ -154,12 +154,13 @@ def check_drive():
     disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space
     free_space = shutil.disk_usage(temp_drive)[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
 
-    if not alt_game_path:  # Spielorder aus Drop-down-menü lesen
+    if not alt_game_path:  # Read game directory from dropdown menu instead of folder selection dialogue
         source_folder = os.path.dirname(games[1][games[0].index(app.optionmenu_game_var.get())])
         print(source_folder)
         game_name = app.optionmenu_game_var.get()
 
-    tree_folder = source_folder + "\\" + game_name
+    os.chdir(source_folder)  # Change working directory in game directory --- IMPORTANT!
+    tree_folder =game_name
 
     if free_space > disc_size and disc_size != '':
         clear_temp(temp_folder, data_folder)
@@ -279,7 +280,7 @@ def zip_commandline(zip_list, zip_file):
         list_file.write(file + "\n")
     list_file.close()
 
-    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z -mx9 -spf {zip_file} "@{home_path + resource_folder}\\listfile.txt"'  # 7zip is multithreaded :-)
+    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z -mx9 {zip_file} "@{home_path + resource_folder}\\listfile.txt"'  # Important!!! Working directory must be game directory (see. os.chdir in check_drive()
     #print(zip_command)
     proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
@@ -548,7 +549,6 @@ def new_disc():
         app.label_status_output["text"] = "All files zipped and burnt :-)"
 #########################################
 
-
 class ToolTip:
     # Designed with https://visualtkinter.com
     """Small hover tooltip. tkinter has no built-in one."""
@@ -598,7 +598,6 @@ class ToolTip:
         if self.tip is not None:
             self.tip.destroy()
             self.tip = None
-
 
 class main_window(tk.Tk):
     def __init__(self, *args, **kwargs):
@@ -734,7 +733,7 @@ unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
-temp_drive = "H:"
+temp_drive = "D:"
 temp_folder = temp_drive + "\\disc_temp"
 data_folder = "\\data"
 config_file = temp_folder + data_folder + "\\config.txt"

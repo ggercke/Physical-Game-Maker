@@ -537,11 +537,11 @@ class second_disk_no_image(tk.Tk):
 #################################################################################
 # Programm start
 # define variables
-os.chdir(r"C:\Users\Gerri\AppData\Local\Temp\Physical_Game_Maker_Installer") ####### nur zum testen
 
 target_drive = ''
 target_folder = ''
 script_folder = os.getcwd()  # path where the unzipper and 7z.exe reside
+print(script_folder)
 
 src = "GOG Games"  # the both possible standard installation paths of GOG games
 home_src = "Program Files (x86)\\GOG Galaxy\\Games"
@@ -550,7 +550,7 @@ new_disc = True
 running = True
 
 # Read the configs that were created by setup.exe and the config from the disc
-setup_config_file = "setup_config.txt"
+setup_config_file = script_folder + "\\setup_config.txt"
 setup_config = read_config(setup_config_file)
 
 disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive, where setup was started from

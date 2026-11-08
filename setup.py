@@ -67,7 +67,8 @@ def copy_and_start_unzipper(temp, drive, game, disc_number):
         shutil.copy(data_folder + "\\image.png", programm_folder)
     files = os.listdir(programm_folder)
     if "unzipper.exe" in files and "7z.exe" in files:
-        subprocess.Popen(rf"{programm_folder}\unzipper.exe")  # start the unzipper ??????????????????????????
+        subprocess.Popen(rf"{programm_folder}\\unzipper.exe", cwd=programm_folder)  # start the unzipper ??????????????????????????
+        print("test")
         app.root.destroy()  # exit setup script
 
 
