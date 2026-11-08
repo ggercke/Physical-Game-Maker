@@ -1,5 +1,5 @@
 # Game Disk Backupper by ggercke
-# version 0.5
+# version 0.9
 # Original code self developed, now improved and expanded with help of ChatGPT (help annotated in functions)
 #
 
@@ -9,8 +9,9 @@ from ctypes import wintypes
 import shutil
 import subprocess
 import os
+import re
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 
 
@@ -104,9 +105,9 @@ def select_cover_image():
         print(cover_image_path)
         filetype = os.path.splitext(cover_image_path)[1]
         print(filetype)
-        shutil.copyfile(cover_image_path, home_path + "\\image_raw" + filetype) # copies and renames the file into image.jpg or image.png
+        shutil.copyfile(cover_image_path, os.path.join(home_path, resource_folder, f"image_raw{filetype}")) # copies and renames the file into image.jpg or image.png
 
-        img = Image.open( home_path + "\\image_raw" + filetype)
+        img = Image.open(os.path.join(home_path, resource_folder, f"image_raw{filetype}"))
 
         # Maximal height and width of th image, almost 4:3, but a few pixels wider, to better fit in
         max_image_size = (370, 277)
@@ -114,16 +115,16 @@ def select_cover_image():
         # thumbnail() keeps the aspect ratio
         img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
         # save the copied and resized image
-        img.save(f"{home_path + resource_folder}\\image.png")
-        os.remove("image_raw" + filetype)
+        img.save(os.path.join(home_path, resource_folder, "image.png"))
+        os.remove(os.path.join(home_path, resource_folder, f"image_raw{filetype}"))
 
-        app.image1_image = ImageTk.PhotoImage(Image.open(f"{home_path + resource_folder}\\image.png").resize((160, 120)))
+        app.image1_image = ImageTk.PhotoImage(Image.open(os.path.join(home_path, resource_folder, "image.png")).resize((160, 120)))
         app.image1 = tk.Label(app, image=app.image1_image)
         app.image1.place(x=100, y=152, width=160, height=120)
         app.update()
 
 def check_3rd_party_tools():
-    files = os.listdir(home_path + resource_folder)
+    files = os.listdir(os.path.join(home_path, resource_folder))
     if not "7z.exe" in files and not "ImgBurn.exe" in files and not "unzipper.exe" in files:
         print("Required tool 7zip, Imageburn or unzipper missing - aborting")
         quit()
@@ -170,7 +171,7 @@ def check_drive():
         if len(error_files) > 0:
 
             for i, file in enumerate(error_files):
-                file_size = (test_compress(file,f"{temp_folder}\\large_file_{i}", disc_size))
+                file_size = (test_compress(file,os.path.join(temp_folder, f"large_file_{i}"), disc_size))
                 if file_size < disc_size:
                     large_files.append(f"{temp_folder}large_file_{i}")
                     large_file_sizes.append(file_size)
@@ -197,7 +198,7 @@ def check_drive():
         app.update()
 
 def test_compress(file, zip_file, disc_size):
-    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z {zip_file}.7z "{file}"'  # 7zip is multithreaded :-)
+    zip_command = os.path.join(home_path, resource_folder, f'7z.exe a -t7z {zip_file}.7z "{file}"')  # 7zip is multithreaded :-)
     proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
     output = str(proc)
     # print(output)
@@ -219,9 +220,12 @@ def abort():
     global temp_folder
     global data_folder
     global drive_letter
+    global cover_image
+
     tray_control(drive_letter, "close")
     clear_temp(temp_folder, data_folder)
-    os.remove(f"{home_path + resource_folder}\\image.png")
+    if cover_image:
+        os.remove(os.path.join(home_path, resource_folder, "image.png"))
     app.destroy()    # schließt Programm und Fenster
 
 def reset(scope):
@@ -273,26 +277,66 @@ def reset(scope):
     cover_image = False
 
 def zip_commandline(zip_list, zip_file):
-    if os.path.isfile(f"{home_path + resource_folder}\\listfile.txt"):
-        os.remove(f"{home_path + resource_folder}\\listfile.txt")   # clear the old/non-existent file
-    list_file = open(f"{home_path + resource_folder}\\listfile.txt", "a")   # create a txt file with the file list to zip it with 7zip
+    if os.path.isfile(os.path.join(home_path, resource_folder, "listfile.txt")):
+        os.remove(os.path.join(home_path, resource_folder, "listfile.txt"))   # clear the old/non-existent file
+    list_file = open(os.path.join(home_path, resource_folder, "listfile.txt"), "a")   # create a txt file with the file list to zip it with 7zip
     for file in zip_list:
         list_file.write(file + "\n")
     list_file.close()
 
-    zip_command = rf'{home_path}{resource_folder}\\7z.exe a -t7z -mx9 {zip_file} "@{home_path + resource_folder}\\listfile.txt"'  # Important!!! Working directory must be game directory (see. os.chdir in check_drive()
-    #print(zip_command)
-    proc = subprocess.run(zip_command, shell=True, capture_output=True).stdout
-    output = str(proc)
-    #print(output)
-    lines = output.split("\\n")
-    print(lines)
-    if "Everything is Ok" in output:    #zipping succesfull, never had an error, so I don't know the error codes
+    # reading of live progress from CLI done by Google Gemini
+    exe_path = os.path.join(home_path, resource_folder, "7z.exe")
+    listfile_path = os.path.join(home_path, resource_folder, "listfile.txt")
+
+    command = [
+        exe_path,
+        "a",
+        "-t7z",
+        "-mx9",
+        zip_file,
+        f"@{listfile_path}",  # Keine extra Anführungszeichen nötig!
+        "-bsp1",
+        "-bso0"
+    ]
+
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1
+    )
+
+    buffer = ""
+    last_percent = -1
+
+    while True:
+        char = process.stdout.read(1)
+        if not char and process.poll() is not None:
+            break
+
+        if char:
+            buffer += char
+            if char == "%":
+                match = re.search(r"(\d+)\s*%", buffer)
+                if match:
+                    percent = int(match.group(1))
+                    if percent != last_percent:
+                        # flush=True erzwingt sofortige Anzeige in jeder IDE (VS Code, PyCharm etc.)
+                        print(f"Fortschritt: {percent}%", flush=True)
+                        last_percent = percent
+                buffer = ""
+
+    return_code = process.wait()
+    if return_code == 0:
+        print("Fortschritt: 100% (Fertig!)", flush=True)
         size = os.path.getsize(zip_file)
-        os.remove(f"{home_path + resource_folder}\\listfile.txt")
+        os.remove(os.path.join(home_path, resource_folder, "listfile.txt"))
     else:
-        print("zip_error")
+        # Falls 7-Zip doch einen Fehler wirft, zeigen wir den Rest des Puffers an
+        print(f"Fehler (Exit-Code {return_code}): {buffer}", flush=True)
         size = 0
+
     return size
 
 def scan_tree (source_tree):
@@ -326,7 +370,7 @@ def clear_temp(temp_folder, data_folder):
     if os.path.isdir(temp_folder):
         shutil.rmtree(temp_folder)
     os.mkdir(temp_folder)
-    os.mkdir(temp_folder + data_folder)
+    os.mkdir(os.path.join(temp_folder, data_folder))
 
 def append_to_config(config_file,config_argument, config_value):
     file = open(config_file, "a")
@@ -334,7 +378,7 @@ def append_to_config(config_file,config_argument, config_value):
     file.close()
 
 def make_autorun():
-    file = open(temp_folder + "\\autorun.inf", "a")
+    file = open(os.path.join(temp_folder, "autorun.inf"), "a")
     file.write("[AutoRun]\nopen=setup.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
 
@@ -495,17 +539,17 @@ def build_disc():
     tray_control(drive_letter, "close")
     print(disc_number)
     if disc_number == 0:
-        shutil.copy(f"{home_path + resource_folder}\\unzipper.exe", temp_folder + data_folder)
-        shutil.copy(f"{home_path + resource_folder}\\7z.exe", temp_folder + data_folder)
+        shutil.copy(os.path.join(home_path, resource_folder,"unzipper.exe"), temp_folder + data_folder)
+        shutil.copy(os.path.join(home_path, resource_folder, "7z.exe"), temp_folder + data_folder)
 
     if cover_image:
-        shutil.copy(f"{home_path + resource_folder}\\image.png",f"{temp_folder + data_folder}\\image.png")
+        shutil.copy(os.path.join(home_path, resource_folder, "image.png"),os.path.join(temp_folder, data_folder, "image.png"))
 
-    burn_files = f"{home_path + resource_folder}\\setup.exe|{temp_folder}\\autorun.inf"
-    burn_files += f"|{temp_folder + data_folder}\\"
+    burn_files = f"{os.path.join(home_path, resource_folder, "setup.exe")}|{os.path.join(temp_folder, "autorun.inf")}"
+    burn_files += f"|{os.path.join(temp_folder, data_folder)}"
     print(burn_files)
 
-    os.popen(rf"{home_path + resource_folder}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + burn_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
+    os.popen(rf"{os.path.join(home_path, resource_folder)}\\ImgBurn.exe /Mode BUILD /BUILDOUTPUTMODE DEVICE /TESTMODE " + testburn + " /SRC \"" + burn_files + "\" /DEST " + drive_letter + ": /VOLUMELABEL " + disc_name + " /SPEED MAX /EJECT YES /START /CLOSESUCCESS").read()
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
@@ -602,8 +646,8 @@ class ToolTip:
 class main_window(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.title("Game Disc Backupper")
-        self.geometry("520x380")
+        self.title("Physical Game Maker")
+        self.geometry("520x400")
         self.update_idletasks()
         self.geometry(
             f"+{(self.winfo_screenwidth() - 520) // 2}"
@@ -646,15 +690,15 @@ class main_window(tk.Tk):
         self.label4.place(x=0, y=108, width=80, height=30)
         # End program
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=300, y=333, width=96, height=32)
+        self.button_close.place(x=300, y=353, width=96, height=32)
         ToolTip(self.button_close, "End program.")
         # Start file scan and packing
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=410, y=333, width=96, height=32)
+        self.button_start.place(x=410, y=353, width=96, height=32)
         ToolTip(self.button_start, "Start packing of game and burn process.")
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=190, y=333, width=96, height=32)
+        self.button_reset.place(x=190, y=353, width=96, height=32)
         ToolTip(self.button_reset, "Reset custom game location and cover image.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
@@ -674,10 +718,14 @@ class main_window(tk.Tk):
         self.label7.place(x=10, y=152, width=90, height=26)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=290, width=90, height=26)
+        self.label8.place(x=0, y=313, width=90, height=26)
 
         self.label_status_output = tk.Label(self, text="Choose game and disc size", bg="#ffffff")
-        self.label_status_output.place(x=100, y=290, width=410, height=30)
+        self.label_status_output.place(x=100, y=313, width=410, height=30)
+
+        self.progressbar1 = ttk.Progressbar(self, orient="horizontal", mode="determinate")
+        self.progressbar1.place(x=100, y=290, width=410, height=20)
+
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -734,10 +782,10 @@ unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 home_path = os.getcwd()
 home_drive = home_path[0]
 temp_drive = "D:"
-temp_folder = temp_drive + "\\disc_temp"
-data_folder = "\\data"
-config_file = temp_folder + data_folder + "\\config.txt"
-zip_name = temp_folder + data_folder + "\\disc"
+temp_folder = os.path.join(temp_drive, "disc_temp")
+data_folder = "data"
+config_file = os.path.join(temp_folder, data_folder, "config.txt")
+zip_name = os.path.join(temp_folder, data_folder, "disc")
 drive_letter = ""
 disc_size = 0
 disc_name = ""
@@ -755,7 +803,7 @@ cover_image = False
 src = "GOG Games"  # die beiden Möglichkeiten, wo Steamspiele installiert sein können
 home_src = "Program Files (x86)\\GOG Galaxy\\Games"
 source_folder = ''
-resource_folder = "\\resources"
+resource_folder = "resources"
 
 check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
