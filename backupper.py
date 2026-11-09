@@ -163,7 +163,11 @@ def check_drive():
     file_too_big = False
 
     #print(home_drive)
-    disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space
+    if disc_number == 0:
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space - setup_space
+    else:
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space
+
     free_space = shutil.disk_usage(temp_drive)[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
 
     if not alt_game_path:  # Read game directory from dropdown menu instead of folder selection dialogue
@@ -561,7 +565,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
         used_space = used_space + zipped_size
 
     disc_full = True
-    app.label_status_output["text"] = "disc full; used " + str(used_space) + " of " + str(disc_size)
+    app.label_status_output["text"] = "disc full; used " + str(round(used_space/disc_size * 100)) + "%"
     app.update()
     return files, sizes, disc_number
 
@@ -576,8 +580,7 @@ def build_disc():
     global game_name
 
     disc_name = game_name
-    app.button_start.configure(text="Close tray.", command='')  # so the process can't be messed up while running
-    ToolTip(app.button_start,"Close the drive tray and start ImgBurn.")
+    app.button_start.configure(state=tk.DISABLED)  # so the process can't be messed up while running
     app.update()
 
     drive_letter = app.optionmenu_ODD_var.get()
@@ -598,7 +601,7 @@ def build_disc():
     disc_number = disc_number + 1  # if disc is full, burn it and head to the next one
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
-    app.button_start.configure(text="Continue", command=new_disc)
+    app.button_start.configure(text="Continue", command=new_disc, state=tk.ACTIVE)
     ToolTip(app.button_start,"Continue with packing and zipping the next disc.")
     app.update()
 
@@ -613,7 +616,7 @@ def new_disc():
     global game_name
     global game_size
     global drive_letter
-    app.button_start.configure(command='')  # so the process can't be messed up while running, keep previous text
+    app.button_start.configure(state=tk.DISABLED)  # so the process can't be messed up while running, keep previous text
     disc_percent = 0
     app.update()
     clear_temp(temp_folder, data_folder)
@@ -632,11 +635,15 @@ def new_disc():
         tray_control(drive_letter, "open")
         #print(files)
         if len(files) == 0:
-            append_to_config(config_file,"last_disc", 1)
+            append_to_config(config_file, "last_disc", 1)
         else:
-            append_to_config(config_file,"last_disc", 0)
+            append_to_config(config_file, "last_disc", 0)
 
-        burn_window()  # open secondary window for burning process
+        app.button_start.configure(text="Burn disc", command=build_disc, state=tk.ACTIVE)  # so the process can't be messed up while running
+        ToolTip(app.button_start, "Close the drive tray and start ImgBurn.")
+        app.update()
+
+        #burn_window()  # open secondary window for burning process
 
     elif len(files) == 0:
         #app.button_start.configure(text="End program", command=abort)
@@ -824,30 +831,6 @@ class main_window(tk.Tk):
         select_cover_image()
 
 
-class burn_window(tk.Toplevel):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.title("Game Disc Backupper")
-        self.geometry("230x120")
-
-        self.label_zip_finished = tk.Label(self, text="Compression finished put in correct optical medium")
-        self.label_zip_finished.place(x=16, y=20, width=200, height=30)
-
-        self.button_abort = tk.Button(self, text="Abort", command=self.on_button_abort)
-        self.button_abort.place(x=10, y=60, width=96, height=32)
-        ToolTip(self.button_abort, "Closes Program and clears cache.")
-
-        self.button_burn = tk.Button(self, text="Burn", command=self.on_button_burn)
-        self.button_burn.place(x=120, y=60, width=96, height=32)
-        ToolTip(self.button_burn, "Close tray and burn the disc via ImgBurn.")
-
-    def on_button_abort(self):
-        pass
-
-    def on_button_burn(self):
-        build_disc()
-        self.destroy()
-
 
 #########################################
 #cd = 700 * 1024 * 1024
@@ -857,8 +840,6 @@ class burn_window(tk.Toplevel):
 
 discs = ["CD (700MB)", "DVD (4.7GB)", "DVD-DL (8GB)", "BD (25GB)"]
 disc_sizes = [700 * 1024 * 1024, 4700372992,  8547991552, 25025314816]
-
-unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
@@ -883,6 +864,11 @@ source_folder = ''
 resource_folder = "resources"
 
 check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
+
+unzipper_space = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) + 250000  # space required for unzipper, 7zip, image.png and config
+setup_space = os.path.getsize(os.path.join(home_path, resource_folder, "setup.exe"))
+
+print(unzipper_space, setup_space)
 
 HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
 # define temporary folders to store files that should be written to disc
