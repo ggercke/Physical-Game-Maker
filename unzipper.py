@@ -6,7 +6,6 @@ from tkinter import filedialog
 from PIL import Image, ImageTk
 import shutil
 import subprocess
-import psutil
 from tkinter import ttk
 import tempfile
 import sys

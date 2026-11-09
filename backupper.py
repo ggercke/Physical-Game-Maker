@@ -3,7 +3,6 @@
 # Original code self developed, now improved and expanded with help of ChatGPT and Google Gemini (help annotated in functions)
 #
 
-
 import ctypes
 from ctypes import wintypes
 import shutil

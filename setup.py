@@ -5,7 +5,6 @@ import tkinter as tk
 from tkinter import filedialog
 import shutil
 import subprocess
-import psutil
 from tkinter import ttk
 import tempfile
 import sys
