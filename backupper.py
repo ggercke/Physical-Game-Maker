@@ -15,7 +15,7 @@ from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 
 
-testburn = "NO" # YES / NO
+testburn = "YES" # YES / NO  - put to NO for production
 
 #################################################
 def get_drives():
@@ -135,6 +135,10 @@ def check_drive():
     # Überprüft, ob genug Speicherplatz für die gewählte Diskgröße bereitsteht und erfasst die Gesamtgröße des Spielordners
     #
     global temp_drive
+    global temp_folder
+    global config_file
+    global zip_name
+    global data_folder
     global home_path
     global games
     global disc_number
@@ -146,6 +150,14 @@ def check_drive():
     global source_folder
     global game_size
     global game_name
+
+
+    temp_drive = f"{app.optionmenu_TEMP_var.get()}:"
+    app.optionmenu_temp.config(state=tk.DISABLED)
+    temp_folder = os.path.join(temp_drive, "disc_temp")
+    print("tempfolder", temp_folder)
+    config_file = os.path.join(temp_folder, data_folder, "config.txt")
+    zip_name = os.path.join(temp_folder, data_folder, "disc")
 
 
 
@@ -194,8 +206,21 @@ def check_drive():
                 app.update()
 
     else:
-        app.label_status_output["text"] = "Not enough free hdd space for temp folder of chosen disc size."
+        app.label_status_output["text"] = "Not enough free HDD space for temp folder of chosen disc size."
+        app.optionmenu_temp.config(state=tk.ACTIVE)
         app.update()
+
+def most_free_drive(drives):
+    best_drive = ''
+    best_drive_size = 0
+    for drive in drives:
+        free_space = shutil.disk_usage(f"{drive}:")[2]
+        if free_space > best_drive_size:
+            best_drive_size = free_space
+            best_drive = drive
+
+    return f"{best_drive}:"
+
 
 def test_compress(file, zip_file, disc_size):
     zip_command = os.path.join(home_path, resource_folder, f'7z.exe a -t7z {zip_file}.7z "{file}"')  # 7zip is multithreaded :-)
@@ -214,7 +239,6 @@ def test_compress(file, zip_file, disc_size):
 
     return size
 
-
 #################################################
 def abort():
     global temp_folder
@@ -223,7 +247,8 @@ def abort():
     global cover_image
 
     tray_control(drive_letter, "close")
-    clear_temp(temp_folder, data_folder)
+    if os.path.isdir(temp_folder):  # only remove temp folder and not recreate it, like clear_temp() would do
+        shutil.rmtree(temp_folder)
     if cover_image:
         os.remove(os.path.join(home_path, resource_folder, "image.png"))
     app.destroy()    # schließt Programm und Fenster
@@ -325,14 +350,13 @@ def zip_commandline(zip_list, zip_file, chunk_size):
                     percent = int(match.group(1))
                     if percent != last_percent:
                         # flush=True erzwingt sofortige Anzeige in jeder IDE (VS Code, PyCharm etc.)
-                        print(f"Fortschritt: {percent}%", flush=True)
-                        app.zip_progress.set(percent)
+                        #print(f"Fortschritt: {percent}%", flush=True)
 
                         # Shows the realtime progress for this zipfile, the current disc and the whole game in total - by me
-                        percent = chunk_size / int(game_size)
+                        app.zip_progress.set(percent)
                         if not percent == 0:
-                            app.progressbar_game.step(chunk_size / int(game_size) * percent)
-                            app.progressbar_disc.step(chunk_size / int(disc_size) * percent)
+                            app.progressbar_game.step(chunk_size / int(game_size))
+                            app.progressbar_disc.step(chunk_size / int(disc_size) * 0.8837)  # don't know, how to predict compression. The float seems to bee a good estimate, if I compare the first zip file size with the disc size
                         app.update()
 
                         last_percent = percent
@@ -394,6 +418,8 @@ def make_autorun():
     file.close()
 
 def tray_control(laufwerk="D", aktion="open"):
+    # Opens or closes the drive tray
+    # Done fully by ChatGPT
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
     IOCTL_STORAGE_EJECT_MEDIA = 0x002D4808
@@ -528,7 +554,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
         zipped_size = zip_commandline(zip_list, zip_name + str(disc_number) + "_" + str(zip_number) + ".7z", list_size)
         zip_number += 1
 
-        disc_percent += int(zipped_size / int(disc_size) * 100)
+        disc_percent += int(zipped_size / int(disc_size) * 100)  # set to the real occupied disc space, since the step() during zipping cant predict the compression
         app.disc_progress.set(disc_percent)
         app.update()
 
@@ -559,8 +585,8 @@ def build_disc():
     tray_control(drive_letter, "close")
     print(disc_number)
     if disc_number == 0:
-        shutil.copy(os.path.join(home_path, resource_folder,"unzipper.exe"), temp_folder + data_folder)
-        shutil.copy(os.path.join(home_path, resource_folder, "7z.exe"), temp_folder + data_folder)
+        shutil.copy(os.path.join(home_path, resource_folder, "unzipper.exe"), os.path.join(temp_folder, data_folder))
+        shutil.copy(os.path.join(home_path, resource_folder, "7z.exe"), os.path.join(temp_folder, data_folder))
 
     if cover_image:
         shutil.copy(os.path.join(home_path, resource_folder, "image.png"),os.path.join(temp_folder, data_folder, "image.png"))
@@ -686,7 +712,7 @@ class main_window(tk.Tk):
         self.optionmenu_ODD_var = tk.StringVar()
         self.optionmenu_ODD_var.set(ODD[0])
         self.optionmenu_TEMP_var = tk.StringVar()
-        self.optionmenu_TEMP_var.set(HDD[0])
+        self.optionmenu_TEMP_var.set(temp_drive[0])  # [0] to get rid of the :
 
         self.label1 = tk.Label(self, text="Select game")
         self.label1.place(x=0, y=30, width=100, height=30)
@@ -721,7 +747,7 @@ class main_window(tk.Tk):
 
         self.optionmenu_temp = tk.OptionMenu(self, self.optionmenu_TEMP_var, "Select", *HDD)
         self.optionmenu_temp.place(x=80, y=413, width=100, height=30)
-        ToolTip(self.optionmenu_temp, "Select game from standard GOG install paths.")
+        ToolTip(self.optionmenu_temp, "Select drive to store temporary files on.\nNeeds to be bigger than selected optical dic size.\nDrive with most free space already selected.")
 
         ###########################################################################
         #Buttons
@@ -830,18 +856,13 @@ class burn_window(tk.Toplevel):
 #dvd-L = 8547991552
 #bd = 25025314816
 
-discs = ['CD (700MB)',"DVD (4.7GB)","DVD-DL (8GB)","BD (25GB)"]
-disc_sizes = [700 * 1024 * 1024,4.38 * 1024 * 1024 * 1024, 8547991552, 25025314816]
+discs = ["CD (700MB)", "DVD (4.7GB)", "DVD-DL (8GB)", "BD (25GB)"]
+disc_sizes = [700 * 1024 * 1024, 4700372992,  8547991552, 25025314816]
 
 unzipper_space = 29000000   # space required for unzipper ca. 29MiB
 
 home_path = os.getcwd()
 home_drive = home_path[0]
-temp_drive = "D:"
-temp_folder = os.path.join(temp_drive, "disc_temp")
-data_folder = "data"
-config_file = os.path.join(temp_folder, data_folder, "config.txt")
-zip_name = os.path.join(temp_folder, data_folder, "disc")
 drive_letter = ""
 disc_size = 0
 disc_percent = 0
@@ -857,7 +878,7 @@ game_size = ""
 alt_game_path = False  # For alternative game paths or non-GOG games
 cover_image = False
 
-src = "GOG Games"  # die beiden Möglichkeiten, wo Steamspiele installiert sein können
+src = "GOG Games"  # the both standard installation paths for GOG games
 home_src = "Program Files (x86)\\GOG Galaxy\\Games"
 source_folder = ''
 resource_folder = "resources"
@@ -865,6 +886,14 @@ resource_folder = "resources"
 check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
 HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
+# define temporary folders to store files that should be written to disc
+temp_drive = most_free_drive(HDD)
+temp_folder = os.path.join(temp_drive, "disc_temp")
+data_folder = "data"
+config_file = os.path.join(temp_folder, data_folder, "config.txt")
+zip_name = os.path.join(temp_folder, data_folder, "disc")
+
+# search for installed GOG games
 games = get_games(HDD, src, home_src)
 
 if source_folder == '':
