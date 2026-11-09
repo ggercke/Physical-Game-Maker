@@ -69,7 +69,7 @@ def start_unzipper(files):
     else:
         if disc_number > 0:
             app.label["text"] = "Please start setup from disc 1."
-            app.button_start.configure(text="CLose", command=abort)
+            app.button_start.configure(text="Close", command=abort)
             app.root.update()
 
 ##############################################################################################

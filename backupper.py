@@ -1,5 +1,5 @@
 # Physical Game Maker by ggercke
-# version 0.9.1
+# version 0.9.2
 # Original code self developed, now improved and expanded with help of ChatGPT and Google Gemini (help annotated in functions)
 #
 
@@ -15,7 +15,7 @@ from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 
 
-testburn = "YES" # YES / NO
+testburn = "NO" # YES / NO
 
 #################################################
 def get_drives():
@@ -551,7 +551,8 @@ def build_disc():
     global game_name
 
     disc_name = game_name
-    app.button_start.configure(text="Close tray and burn", command='')  # so the process can't be messed up while running
+    app.button_start.configure(text="Close tray.", command='')  # so the process can't be messed up while running
+    ToolTip(app.button_start,"Close the drive tray and start ImgBurn.")
     app.update()
 
     drive_letter = app.optionmenu_ODD_var.get()
@@ -573,6 +574,7 @@ def build_disc():
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
     app.button_start.configure(text="Continue", command=new_disc)
+    ToolTip(app.button_start,"Continue with packing and zipping the next disc.")
     app.update()
 
 def new_disc():
@@ -683,11 +685,13 @@ class main_window(tk.Tk):
         self.optionmenu_disks_var.set(discs[0])
         self.optionmenu_ODD_var = tk.StringVar()
         self.optionmenu_ODD_var.set(ODD[0])
+        self.optionmenu_TEMP_var = tk.StringVar()
+        self.optionmenu_TEMP_var.set(HDD[0])
 
         self.label1 = tk.Label(self, text="Select game")
         self.label1.place(x=0, y=30, width=100, height=30)
 
-        self.optionmenu_game = tk.OptionMenu(self, self.optionmenu_game_var, "Select",*games[0])
+        self.optionmenu_game = tk.OptionMenu(self, self.optionmenu_game_var, "Select", *games[0])
         self.optionmenu_game.place(x=100, y=32, width=150, height=28)
         ToolTip(self.optionmenu_game, "Select game from standard GOG install paths.")
 
@@ -695,33 +699,44 @@ class main_window(tk.Tk):
         self.label2.place(x=0, y=67, width=80, height=30)
 
         self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
-        self.button_search_folder.place(x=286, y=28, width=96, height=32)
+        self.button_search_folder.place(x=286, y=28, width=96, height=30)
         ToolTip(self.button_search_folder, "Select custom install location.")
 
         self.label3 = tk.Label(self, text="or")
         self.label3.place(x=250, y=30, width=40, height=30)
         # Select optical disk size
         self.optionmenu_disks = tk.OptionMenu(self, self.optionmenu_disks_var,  *discs)
-        self.optionmenu_disks.place(x=100, y=68, width=150, height=28)
+        self.optionmenu_disks.place(x=100, y=68, width=150, height=30)
         ToolTip(self.optionmenu_disks, "Select maximal capacity of optical media to use.")
         # Select optical disk drive
         self.optionmenu_ODD = tk.OptionMenu(self, self.optionmenu_ODD_var, *ODD)
-        self.optionmenu_ODD.place(x=100, y=110, width=150, height=28)
+        self.optionmenu_ODD.place(x=100, y=110, width=150, height=30)
         ToolTip(self.optionmenu_ODD, "Select disc drive to use.")
 
         self.label4 = tk.Label(self, text="Disc drive")
         self.label4.place(x=0, y=108, width=80, height=30)
+
+        self.label5 = tk.Label(self, text="Temp. drive")
+        self.label5.place(x=0, y=413, width=80, height=30)
+
+        self.optionmenu_temp = tk.OptionMenu(self, self.optionmenu_TEMP_var, "Select", *HDD)
+        self.optionmenu_temp.place(x=80, y=413, width=100, height=30)
+        ToolTip(self.optionmenu_temp, "Select game from standard GOG install paths.")
+
+        ###########################################################################
+        #Buttons
+        ###########################################################################
         # End program
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=300, y=413, width=96, height=32)
+        self.button_close.place(x=300, y=413, width=96, height=30)
         ToolTip(self.button_close, "End program.")
         # Start file scan and packing
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=410, y=413, width=96, height=32)
+        self.button_start.place(x=410, y=413, width=96, height=30)
         ToolTip(self.button_start, "Start packing of game and burn process.")
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=190, y=413, width=96, height=32)
+        self.button_reset.place(x=190, y=413, width=96, height=30)
         ToolTip(self.button_reset, "Reset custom game location and cover image.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
@@ -734,7 +749,7 @@ class main_window(tk.Tk):
         self.image1.place(x=100, y=152, width=160, height=120)
 
         self.button_select_image = tk.Button(self, text="Select image", command=self.on_button_select_image)
-        self.button_select_image.place(x=286, y=148, width=96, height=32)
+        self.button_select_image.place(x=286, y=148, width=96, height=30)
         ToolTip(self.button_select_image, "Select cover image or artwork \n to show during installation")
 
         self.label7 = tk.Label(self, text="Installer image")
@@ -746,6 +761,9 @@ class main_window(tk.Tk):
         self.label_status_output = tk.Label(self, text="Choose game and disc size", bg="#ffffff")
         self.label_status_output.place(x=100, y=373, width=410, height=30)
 
+        ###########################################################################
+        #Progress bars
+        ###########################################################################
         self.label9 = tk.Label(self, text="Zip progress")
         self.label9.place(x=0, y=290, width=90, height=26)
         self.zip_progress = tk.IntVar()
@@ -836,7 +854,7 @@ large_file_sizes = []
 disc_full = False
 game_name = ""
 game_size = ""
-alt_game_path = False # Für alternative Spielordner oder nicht GOG Spiele
+alt_game_path = False  # For alternative game paths or non-GOG games
 cover_image = False
 
 src = "GOG Games"  # die beiden Möglichkeiten, wo Steamspiele installiert sein können

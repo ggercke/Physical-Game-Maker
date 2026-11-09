@@ -297,7 +297,7 @@ def reset():
     app.optionmenu_drive_var.set(folder_drive[0])
     app.update()
 
-    alt_game_path = False  # Für alternative Spielordner oder nicht GOG Spiele
+    alt_game_path = False  # For alternative game path or non-GOG games
     target_drive = ''
     target_folder = ''
     app.label_status_output["text"] = "Choose target drive or custom folder."
