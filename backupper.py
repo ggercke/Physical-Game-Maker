@@ -540,6 +540,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
     zip_number = 0
     used_space = 0
     zip_number = 0
+    uncompressed_size_of_disc = 0
 
     if len(large_files) > 0:  # if single large files are present, they are put onto the disc first, then the rest is filled up with compressed smaller ones. One per disc.
         print("inserting large file")
@@ -561,10 +562,12 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
         app.disc_progress.set(disc_percent)
         app.update()
 
-
+        uncompressed_size_of_disc += disc_size - used_space  # total amount of game data, that is stored on this disc. Needed for progressbar in unzipper.
+        append_to_config(config_file,"game_size_part", uncompressed_size_of_disc)
         used_space = used_space + zipped_size
 
     disc_full = True
+    append_to_config(config_file, "disc_compressd_size", used_space)
     app.label_status_output["text"] = "disc full; used " + str(round(used_space/disc_size * 100)) + "%"
     app.update()
     return files, sizes, disc_number
