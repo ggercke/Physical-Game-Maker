@@ -515,18 +515,14 @@ class second_disk(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x375")
+        self.geometry("410x455")
         self.update_idletasks()
-        self.geometry(
-            f"+{(self.winfo_screenwidth() - 410) // 2}"
-            f"+{(self.winfo_screenheight() - 420) // 2}"
-        )
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=182, y=330, width=96, height=32)
+        self.button_close.place(x=182, y=410, width=96, height=32)
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=330, width=96, height=32)
+        self.button_start.place(x=294, y=410, width=96, height=32)
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
         self.image1_image = ImageTk.PhotoImage(Image.open(os.path.join(script_folder, "image.png")).resize((370, 277)))
@@ -534,10 +530,36 @@ class second_disk(tk.Tk):
         self.image1.place(x=20, y=10, width=370, height=277)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=296, width=80, height=30)
+        self.label8.place(x=0, y=376, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
-        self.label_status_output.place(x=70, y=296, width=320, height=30)
+        self.label_status_output.place(x=70, y=376, width=320, height=30)
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=295, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=295, width=285, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=325, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=325, width=285, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=355, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=355, width=285, height=20)
+
+
 
     def on_button_close(self):
         abort()
@@ -550,7 +572,7 @@ class first_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x150")
+        self.geometry("410x230")
 
         self.optionmenu_drive_var = tk.StringVar()
         self.optionmenu_drive_var.set(folder_drive[0])
@@ -574,18 +596,43 @@ class first_disk_no_image(tk.Tk):
         ToolTip(self.button_close, "End program.")
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=105, width=96, height=32)
+        self.button_start.place(x=294, y=185, width=96, height=32)
         ToolTip(self.button_start, "Start installation.")
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=65, width=80, height=30)
+        self.label8.place(x=0, y=145, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="label", bg="#ffffff")
-        self.label_status_output.place(x=85, y=65, width=300, height=30)
+        self.label_status_output.place(x=85, y=145, width=300, height=30)
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=85, y=105, width=96, height=32)
+        self.button_reset.place(x=85, y=185, width=96, height=32)
         ToolTip(self.button_reset, "Reset game location.")
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=65, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=65, width=285, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=95, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=95, width=285, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=125, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=125, width=285, height=20)
+
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -604,24 +651,46 @@ class second_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x105")
+        self.geometry("410x185")
         self.update_idletasks()
-        self.geometry(
-            f"+{(self.winfo_screenwidth() - 410) // 2}"
-            f"+{(self.winfo_screenheight() - 105) // 2}"
-        )
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=182, y=65, width=96, height=32)
+        self.button_close.place(x=182, y=145, width=96, height=32)
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=65, width=96, height=32)
+        self.button_start.place(x=294, y=145, width=96, height=32)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=25, width=80, height=30)
+        self.label8.place(x=0, y=105, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
-        self.label_status_output.place(x=70, y=25, width=320, height=30)
+        self.label_status_output.place(x=70, y=105, width=320, height=30)
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=25, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=25, width=285, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=55, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=55, width=285, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=85, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=85, width=285, height=20)
+
+
 
     def on_button_close(self):
         abort()
