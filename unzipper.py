@@ -250,7 +250,7 @@ def unzip():
         else:
             tray_control(disc_drive, "open")
             disc_number = int(argument_of(config, "disc_number"))
-            game_size_part += argument_of(config_file, "game_size_part") / game_size
+            game_size_part += argument_of(config, "game_size_part") / int(game_size)
             app.game_progress.set(game_size_part)
             app.update()
             next_disc_dialogue()
@@ -259,7 +259,7 @@ def zip_commandline(data_folder, file):
     exe_path = os.path.join(script_folder, "7z.exe")
     zip_file = os.path.join(data_folder, file)
     chunk_size = os.path.getsize(zip_file)
-    disc_size = argument_of(config_file, "disc_compressd_size")
+    disc_size = argument_of(config, "disc_compressed_size")
 
     command = [
         exe_path,
@@ -298,8 +298,8 @@ def zip_commandline(data_folder, file):
 
                         # Shows the realtime progress for this zipfile, the current disc and the whole game in total - by me
                         app.zip_progress.set(percent)
-                        app.progressbar_disc.step(chunk_size / disc_size * (percent - last_percent))
-                        app.progressbar_game.step(chunk_size / 0.8837 / game_size * (percent - last_percent))
+                        app.progressbar_disc.step(chunk_size / int(disc_size) * (percent - last_percent))
+                        app.progressbar_game.step(chunk_size / 0.8837 / int(game_size) * (percent - last_percent))
                         app.update()
 
                         last_percent = percent
@@ -746,10 +746,10 @@ if disc_number > 0:
 
 if __name__ == "__main__":
 
+
     while running:
         if new_disc:
             print("starting")
-            cover_image = False   ################################### TEST TEST
             if cover_image:
                 if disc_number == 0:
                     app = first_disk()

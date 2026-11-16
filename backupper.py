@@ -122,7 +122,7 @@ def select_cover_image():
         app.image1.place(x=100, y=152, width=160, height=120)
         app.update()
 
-def check_3rd_party_tools():
+def check_3rd_party_tools(): ######### ADD CHECK FOR ICON
     files = os.listdir(os.path.join(home_path, resource_folder))
     if not "7z.exe" in files and not "ImgBurn.exe" in files and not "unzipper.exe" in files:
         print("Required tool 7zip, Imageburn or unzipper missing - aborting")
@@ -417,7 +417,7 @@ def append_to_config(config_file,config_argument, config_value):
 
 def make_autorun():
     file = open(os.path.join(temp_folder, "autorun.inf"), "a")
-    file.write("[AutoRun]\nopen=setup.exe\nicon=icon.ico\nlabel=" + app.optionmenu_game_var.get())
+    file.write("[AutoRun]\nopen=setup.exe\nicon=data\icon.ico\nlabel=" + app.optionmenu_game_var.get())
     file.close()
 
 def tray_control(laufwerk="D", aktion="open"):
@@ -563,11 +563,11 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
         app.update()
 
         uncompressed_size_of_disc += disc_size - used_space  # total amount of game data, that is stored on this disc. Needed for progressbar in unzipper.
-        append_to_config(config_file,"game_size_part", uncompressed_size_of_disc)
         used_space = used_space + zipped_size
 
     disc_full = True
-    append_to_config(config_file, "disc_compressd_size", used_space)
+    append_to_config(config_file, "disc_compressed_size", used_space)
+    append_to_config(config_file, "game_size_part", uncompressed_size_of_disc)
     app.label_status_output["text"] = "disc full; used " + str(round(used_space/disc_size * 100)) + "%"
     app.update()
     return files, sizes, disc_number
@@ -596,6 +596,7 @@ def build_disc():
     if cover_image:
         shutil.copy(os.path.join(home_path, resource_folder, "image.png"),os.path.join(temp_folder, data_folder, "image.png"))
 
+    shutil.copy(os.path.join(home_path, resource_folder, "PGMicon.ico"), os.path.join(temp_folder, data_folder, "icon.ico"))
     burn_files = f"{os.path.join(home_path, resource_folder, "setup.exe")}|{os.path.join(temp_folder, "autorun.inf")}"
     burn_files += f"|{os.path.join(temp_folder, data_folder)}"
     print(burn_files)
