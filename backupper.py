@@ -12,7 +12,7 @@ import re
 import tkinter as tk
 from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
-
+import stat
 
 testburn = "YES" # YES / NO  - put to NO for production
 
@@ -334,7 +334,8 @@ def zip_commandline(zip_list, zip_file, chunk_size):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        bufsize=1
+        bufsize=1,
+        creationflags=subprocess.CREATE_NO_WINDOW  # otherwise an empty cmd window pops up
     )
 
     buffer = ""
@@ -406,9 +407,34 @@ def scan_tree (source_tree):
 
 def clear_temp(temp_folder, data_folder):
     if os.path.isdir(temp_folder):
-        shutil.rmtree(temp_folder)
+        shutil.rmtree(temp_folder, onerror=onerror)
     os.mkdir(temp_folder)
     os.mkdir(os.path.join(temp_folder, data_folder))
+
+def onerror(func, path, exc_info):
+    """
+    Source - https://stackoverflow.com/a/2656405
+    Posted by Justin Peel, modified by community. See post 'Timeline' for change history
+    Retrieved 2026-11-18, License - CC BY-SA 4.0
+
+    Error handler for ``shutil.rmtree``.
+
+    If the error is due to an access error (read only file)
+    it attempts to add write permission and then retries.
+
+    If the error is for another reason it re-raises the error.
+
+    Usage : ``shutil.rmtree(path, onerror=onerror)``
+    """
+    # Is the error an access error?
+    if not os.access(path, os.W_OK):
+        os.chmod(path, stat.S_IWUSR)
+        func(path)
+    else:
+        raise
+
+
+
 
 def append_to_config(config_file,config_argument, config_value):
     file = open(config_file, "a")
@@ -416,8 +442,9 @@ def append_to_config(config_file,config_argument, config_value):
     file.close()
 
 def make_autorun():
+    global game_name
     file = open(os.path.join(temp_folder, "autorun.inf"), "a")
-    file.write("[AutoRun]\nopen=setup.exe\nicon=data\icon.ico\nlabel=" + app.optionmenu_game_var.get())
+    file.write("[AutoRun]\nopen=setup.exe\nicon=data\icon.ico\nlabel=" + game_name)
     file.close()
 
 def tray_control(laufwerk="D", aktion="open"):
@@ -606,7 +633,9 @@ def build_disc():
     disc_full = False
     os.chdir(source_folder)  # change working directory into the target path in order to use direct path names (easier)
     app.button_start.configure(text="Continue", command=new_disc, state=tk.ACTIVE)
+    app.button_close.configure(state=tk.ACTIVE)
     ToolTip(app.button_start,"Continue with packing and zipping the next disc.")
+    ToolTip(app.button_close, "Closes programm and deletes all temporary files.")
     app.update()
 
 def new_disc():
@@ -621,6 +650,8 @@ def new_disc():
     global game_size
     global drive_letter
     app.button_start.configure(state=tk.DISABLED)  # so the process can't be messed up while running, keep previous text
+    app.button_close.configure(state=tk.DISABLED)
+    app.button_reset.configure(state=tk.DISABLED)
     disc_percent = 0
     app.update()
     clear_temp(temp_folder, data_folder)
@@ -644,7 +675,9 @@ def new_disc():
             append_to_config(config_file, "last_disc", 0)
 
         app.button_start.configure(text="Burn disc", command=build_disc, state=tk.ACTIVE)  # so the process can't be messed up while running
+        app.button_close.configure(state=tk.ACTIVE)
         ToolTip(app.button_start, "Close the drive tray and start ImgBurn.")
+        ToolTip(app.button_close, "Closes programm and deletes all temporary files.")
         app.update()
 
         #burn_window()  # open secondary window for burning process
@@ -652,6 +685,9 @@ def new_disc():
     elif len(files) == 0:
         #app.button_start.configure(text="End program", command=abort)
         app.label_status_output["text"] = "All files zipped and burnt :-)"
+        app.button_close.configure(state=tk.ACTIVE)
+        app.update()
+
 #########################################
 
 class ToolTip:

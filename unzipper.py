@@ -10,6 +10,7 @@ import subprocess
 from tkinter import ttk
 import tempfile
 import sys
+import stat
 # Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
 
 
@@ -243,15 +244,18 @@ def unzip():
         if argument_of(config, "last_disc") == "1":
             tray_control(disc_drive, "open")
             app.label_status_output["text"] = "All files extracted."
-            os.remove(os.path.join(script_folder, setup_config_file))
+            shutil.rmtree(script_folder, onerror=onerror)
             app.game_progress.set(100)
+            app.button_start.configure(state=tk.DISABLED)
             app.update()
 
         else:
             tray_control(disc_drive, "open")
             disc_number = int(argument_of(config, "disc_number"))
-            game_size_part += argument_of(config, "game_size_part") / int(game_size)
+            game_size_part += int(argument_of(config, "game_size_part")) / game_size * 100
             app.game_progress.set(game_size_part)
+            delete_from_config(setup_config_file, "game_progress")
+            append_to_config(setup_config_file, "game_progress", round(game_size_part,0))
             app.update()
             next_disc_dialogue()
 
@@ -276,7 +280,8 @@ def zip_commandline(data_folder, file):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        bufsize=1
+        bufsize=1,
+        creationflags=subprocess.CREATE_NO_WINDOW  # otherwise an empty cmd window pops up
     )
 
     buffer = ""
@@ -299,7 +304,7 @@ def zip_commandline(data_folder, file):
                         # Shows the realtime progress for this zipfile, the current disc and the whole game in total - by me
                         app.zip_progress.set(percent)
                         app.progressbar_disc.step(chunk_size / int(disc_size) * (percent - last_percent))
-                        app.progressbar_game.step(chunk_size / 0.8837 / int(game_size) * (percent - last_percent))
+                        app.progressbar_game.step(chunk_size / 0.8837 / game_size * (percent - last_percent))
                         app.update()
 
                         last_percent = percent
@@ -370,6 +375,28 @@ def reset():
     target_drive = ''
     target_folder = ''
     app.label_status_output["text"] = "Choose target drive or custom folder."
+
+def onerror(func, path, exc_info):
+    """
+    Source - https://stackoverflow.com/a/2656405
+    Posted by Justin Peel, modified by community. See post 'Timeline' for change history
+    Retrieved 2026-11-18, License - CC BY-SA 4.0
+
+    Error handler for ``shutil.rmtree``.
+
+    If the error is due to an access error (read only file)
+    it attempts to add write permission and then retries.
+
+    If the error is for another reason it re-raises the error.
+
+    Usage : ``shutil.rmtree(path, onerror=onerror)``
+    """
+    # Is the error an access error?
+    if not os.access(path, os.W_OK):
+        os.chmod(path, stat.S_IWUSR)
+        func(path)
+    else:
+        raise
 
 #################################################################################
 
@@ -731,7 +758,7 @@ print(config)
 cover_image = cover_image_check(script_folder)
 game_name = argument_of(setup_config,"game_name")
 game_size = int(argument_of(config, "game_size"))
-game_size_part = 0
+game_size_part = int(argument_of(setup_config, "game_progress"))
 
 drives = get_drives()  # get the HDDs installed on the computer
 folder_drive, folder_path = get_targets(drives, src, home_src)
