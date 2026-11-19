@@ -218,6 +218,7 @@ def unzip():
     global game_size_part
 
     app.label_status_output["text"] = "Preparing to unzip..."
+    app.game_progress.set(game_size_part)
     app.update()
 
     #print(os.path.join(target_path,argument_of(config,"game_name")))
@@ -255,7 +256,7 @@ def unzip():
             game_size_part += int(argument_of(config, "game_size_part")) / game_size * 100
             app.game_progress.set(game_size_part)
             delete_from_config(setup_config_file, "game_progress")
-            append_to_config(setup_config_file, "game_progress", round(game_size_part,0))
+            append_to_config(setup_config_file, "game_progress", int(round(game_size_part,0)))
             app.update()
             next_disc_dialogue()
 
@@ -759,6 +760,7 @@ cover_image = cover_image_check(script_folder)
 game_name = argument_of(setup_config,"game_name")
 game_size = int(argument_of(config, "game_size"))
 game_size_part = int(argument_of(setup_config, "game_progress"))
+
 
 drives = get_drives()  # get the HDDs installed on the computer
 folder_drive, folder_path = get_targets(drives, src, home_src)

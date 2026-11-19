@@ -57,8 +57,10 @@ def check_start():
     elif os.path.isdir(programm_folder):
         setup_config = read_config(os.path.join(programm_folder, setup_config_file))
         if argument_of(setup_config, "disc_drive") != cwd_drive:    # correct the disc drive letter, if setup is resumed from a different drive
-            delete_from_config(setup_config_file, "disc_drive")
-            append_to_config(setup_config_file, "disc_drive", cwd_drive)
+            delete_from_config(os.path.join(programm_folder,setup_config_file), "disc_drive")
+            append_to_config(os.path.join(programm_folder,setup_config_file), "disc_drive", cwd_drive)
+            print("hallo")
+            print(cwd_drive)
 
         start_unzipper(os.listdir(programm_folder))
     else:

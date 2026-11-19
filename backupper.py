@@ -444,7 +444,7 @@ def append_to_config(config_file,config_argument, config_value):
 def make_autorun():
     global game_name
     file = open(os.path.join(temp_folder, "autorun.inf"), "a")
-    file.write("[AutoRun]\nopen=setup.exe\nicon=data\icon.ico\nlabel=" + game_name)
+    file.write("[AutoRun]\nopen=setup.exe\nicon=data\\icon.ico\nlabel=" + game_name)
     file.close()
 
 def tray_control(laufwerk="D", aktion="open"):
