@@ -8,7 +8,7 @@ import subprocess
 from tkinter import ttk
 import tempfile
 import sys
-
+import stat
 
 def read_config(config_file):
     config_file = open(config_file, 'r')
@@ -30,14 +30,38 @@ def argument_of(config, argument):
     return config[1][config[0].index(argument)]
 
 def write_setup_config(folder, drive, game, disc_number):
-    marker_file = open(os.path.join(folder, setup_config_file), "w")
-    marker_file.write("disc_drive;" + drive + "\n" + "game_name;" + game + "\n" + "disc_number;" + str(disc_number) + "\n")
-    marker_file.close()
+    file = os.path.join(folder, setup_config_file)
+    append_to_config(file, "disc_drive", drive)
+    append_to_config(file, "game_name", game)
+    append_to_config(file, "disc_number", str(disc_number))
+    append_to_config(file, "game_progress", str(0))
+
+
+def append_to_config(config_file,config_argument, config_value):
+    file = open(config_file, "a")
+    file.write(config_argument + ";" + str(config_value) + "\n")
+    file.close()
+
+
+def delete_from_config(config_file, config_argument):
+    # from https://www.geeksforgeeks.org/python/how-to-delete-data-from-file-in-python/
+    with open(config_file, "r+") as file:
+        lines = [line for line in file if not config_argument in line]
+        file.seek(0)
+        file.writelines(lines)
+        file.truncate()
 
 def check_start():
     if disc_number == 0:
-        copy_and_start_unzipper(temp_dir, cwd_drive, game_name, disc_number)
+        copy_and_start_unzipper(programm_folder, cwd_drive, game_name, disc_number)
     elif os.path.isdir(programm_folder):
+        setup_config = read_config(os.path.join(programm_folder, setup_config_file))
+        if argument_of(setup_config, "disc_drive") != cwd_drive:    # correct the disc drive letter, if setup is resumed from a different drive
+            delete_from_config(os.path.join(programm_folder,setup_config_file), "disc_drive")
+            append_to_config(os.path.join(programm_folder,setup_config_file), "disc_drive", cwd_drive)
+            print("hallo")
+            print(cwd_drive)
+
         start_unzipper(os.listdir(programm_folder))
     else:
         app.label["text"] = "Please start setup from disc 1."
@@ -47,19 +71,45 @@ def check_start():
 def abort():
     app.root.destroy()
 
+
+
+def onerror(func, path, exc_info):
+    """
+    Source - https://stackoverflow.com/a/2656405
+    Posted by Justin Peel, modified by community. See post 'Timeline' for change history
+    Retrieved 2026-11-18, License - CC BY-SA 4.0
+
+    Error handler for ``shutil.rmtree``.
+
+    If the error is due to an access error (read only file)
+    it attempts to add write permission and then retries.
+
+    If the error is for another reason it re-raises the error.
+
+    Usage : ``shutil.rmtree(path, onerror=onerror)``
+    """
+    # Is the error an access error?
+    if not os.access(path, os.W_OK):
+        os.chmod(path, stat.S_IWUSR)
+        func(path)
+    else:
+        raise
+
+
 def copy_and_start_unzipper(temp, drive, game, disc_number):
-    if os.path.isdir(programm_folder):
-        shutil.rmtree(programm_folder)
+    if os.path.isdir(temp):
+        shutil.rmtree(temp, onerror=onerror)
+        print("removed old installer folder from temp.")
 
     # Copies the files that are needed for installation into the temporary programm folder
-    os.mkdir(programm_folder)
-    write_setup_config(programm_folder, drive, game, disc_number)
-    shutil.copy(os.path.join(data_folder, "unzipper.exe"), programm_folder)
-    shutil.copy(os.path.join(data_folder, "7z.exe"), programm_folder)
+    os.mkdir(temp)
+    write_setup_config(temp, drive, game, disc_number)
+    shutil.copy(os.path.join(data_folder, "unzipper.exe"), temp)
+    shutil.copy(os.path.join(data_folder, "7z.exe"), temp)
 
     if "image.png" in os.listdir(data_folder):
-        shutil.copy(os.path.join(data_folder, "image.png"), programm_folder)
-    start_unzipper(os.listdir(programm_folder))
+        shutil.copy(os.path.join(data_folder, "image.png"), temp)
+    start_unzipper(os.listdir(temp))
 
 def start_unzipper(files):
     if "unzipper.exe" in files and "7z.exe" in files:

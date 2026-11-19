@@ -1,6 +1,7 @@
 import ctypes
 from ctypes import wintypes
 import os
+import re
 import tkinter as tk
 from tkinter import filedialog
 from PIL import Image, ImageTk
@@ -9,6 +10,7 @@ import subprocess
 from tkinter import ttk
 import tempfile
 import sys
+import stat
 # Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
 
 
@@ -33,8 +35,9 @@ def get_targets(drives, src, home_src):
     folder_path = []
 
     for drive in drives:
-        path = os.path.join(drive + ":\\", src)
-        home_path = os.path.join(drive + ":\\", home_src)
+        path = os.path.join(f"{drive}:\\", src)
+        home_path = os.path.join(f"{drive}:\\", home_src)
+        print(path)
         if os.path.isdir(path):
             folder_drives.append(drive)
             folder_path.append(path)
@@ -107,6 +110,7 @@ def cover_image_check(folder):
 
 def abort():
     global running
+    tray_control(disc_drive, "close")
     app.destroy()  # schließt Programm und Fenster
     running = False
 
@@ -192,16 +196,30 @@ def tray_control(laufwerk="D", aktion="open"):
     finally:
         kernel32.CloseHandle(handle)
 
+#######################################################################################################################
+
+def get_dir_size(path='.'):
+    # gets the size of a file tree
+    # from https://github.com/nkmk/python-snippets/blob/4da666fe6346a47e53d6728e0112378940cb5b74/notebook/os_path_getsize.py#L6-L17
+    total = 0
+    with os.scandir(path) as it:
+        for entry in it:
+            if entry.is_file():
+                total += entry.stat().st_size
+            elif entry.is_dir():
+                total += get_dir_size(entry.path)
+    return total
+
 def unzip():
 
     # Unzip the split and compressed zip files in /data to the chosen location
     global disc_number
     global target_folder
     global game_name
-
-
+    global game_size_part
 
     app.label_status_output["text"] = "Preparing to unzip..."
+    app.game_progress.set(game_size_part)
     app.update()
 
     #print(os.path.join(target_path,argument_of(config,"game_name")))
@@ -222,43 +240,103 @@ def unzip():
                     app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-1)
                 app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
-                zip_command = [rf"{script_folder}\\7z.exe", "x", rf"{os.path.join(data_folder, file)}", f"-o{target_folder}", "-y"]
-                proc = subprocess.run(zip_command,shell=True, capture_output=True).stdout  # 7zip is multithreaded :-)
-                console = str(proc)
-                #print(console)
-                lines = console.split("\\n")
-                print(lines)
-                if "Everything is Ok"  in console: # unzipping succesfull, never had an error, so I don't know the error codes
-                    print("unzip succesfull")
+                zip_commandline(data_folder, file)
 
 
         if argument_of(config, "last_disc") == "1":
             tray_control(disc_drive, "open")
             app.label_status_output["text"] = "All files extracted."
-            os.remove(os.path.join(script_folder, setup_config_file))
+            tray_control(disc_drive, "open")
+            shutil.rmtree(script_folder, onerror=onerror)
+            app.game_progress.set(100)
+            app.button_start.configure(state=tk.DISABLED)
             app.update()
 
         else:
             tray_control(disc_drive, "open")
             disc_number = int(argument_of(config, "disc_number"))
+            game_size_part += int(argument_of(config, "game_size_part")) / game_size * 100
+            app.game_progress.set(game_size_part)
+            delete_from_config(setup_config_file, "game_progress")
+            append_to_config(setup_config_file, "game_progress", int(round(game_size_part,0)))
+            app.update()
             next_disc_dialogue()
+
+def zip_commandline(data_folder, file):
+    exe_path = os.path.join(script_folder, "7z.exe")
+    zip_file = os.path.join(data_folder, file)
+    chunk_size = os.path.getsize(zip_file)
+    disc_size = argument_of(config, "disc_compressed_size")
+
+    command = [
+        exe_path,
+        "x",
+        zip_file,
+        f"-o{target_folder}",
+        "-y",
+        "-bsp1",
+        "-bso0"
+    ]
+
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        creationflags=subprocess.CREATE_NO_WINDOW  # otherwise an empty cmd window pops up
+    )
+
+    buffer = ""
+    last_percent = -1
+
+    while True:
+        char = process.stdout.read(1)
+        if not char and process.poll() is not None:
+            break
+        if char:
+            buffer += char
+            if char == "%":
+                match = re.search(r"(\d+)\s*%", buffer)
+                if match:
+                    percent = int(match.group(1))
+                    if percent != last_percent:
+                        #flush=True erzwingt sofortige Anzeige in jeder IDE (VS Code, PyCharm etc.)
+                        #print(f"Fortschritt: {percent}%", flush=True)
+
+                        # Shows the realtime progress for this zipfile, the current disc and the whole game in total - by me
+                        app.zip_progress.set(percent)
+                        app.progressbar_disc.step(chunk_size / int(disc_size) * (percent - last_percent))
+                        app.progressbar_game.step(chunk_size / 0.8837 / game_size * (percent - last_percent))
+                        app.update()
+
+                        last_percent = percent
+                buffer = ""
+
+    return_code = process.wait()
+    if return_code == 0:
+        print("Fortschritt: 100% (Fertig!)", flush=True)
+    else:
+        # Falls 7-Zip doch einen Fehler wirft, zeigen wir den Rest des Puffers an
+        print(f"Fehler (Exit-Code {return_code}): {buffer}", flush=True)
 
 def check_drive():
     global target_drive
     global target_folder
     global game_name
+    global game_size
 
     if app.optionmenu_drive_var != '' or alt_game_path:
 
         if not alt_game_path:
-            target_drive = app.optionmenu_drive_var.get() + ":\\"  # z.B. D:\
+            target_drive = app.optionmenu_drive_var.get() + ":"  # z.B. D:\
             target_folder = folder_path[folder_drive.index(app.optionmenu_drive_var.get())]
 
 
         print("target drive: " + target_drive)
         print(f"Target folder {target_folder}")
         free_space = shutil.disk_usage(target_drive)[2]  # freier Speicherplatz auf Laufwerk
-        if free_space < int(argument_of(config, "game_size")):
+        if free_space < game_size:
             app.label_status_output["text"] = "Not enough drive space, choose different drive."
             app.update()
         else:
@@ -300,6 +378,28 @@ def reset():
     target_drive = ''
     target_folder = ''
     app.label_status_output["text"] = "Choose target drive or custom folder."
+
+def onerror(func, path, exc_info):
+    """
+    Source - https://stackoverflow.com/a/2656405
+    Posted by Justin Peel, modified by community. See post 'Timeline' for change history
+    Retrieved 2026-11-18, License - CC BY-SA 4.0
+
+    Error handler for ``shutil.rmtree``.
+
+    If the error is due to an access error (read only file)
+    it attempts to add write permission and then retries.
+
+    If the error is for another reason it re-raises the error.
+
+    Usage : ``shutil.rmtree(path, onerror=onerror)``
+    """
+    # Is the error an access error?
+    if not os.access(path, os.W_OK):
+        os.chmod(path, stat.S_IWUSR)
+        func(path)
+    else:
+        raise
 
 #################################################################################
 
@@ -360,7 +460,7 @@ class first_disk(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x420")
+        self.geometry("410x500")
 
         self.optionmenu_drive_var = tk.StringVar()
         self.optionmenu_drive_var.set(folder_drive[0])
@@ -369,7 +469,7 @@ class first_disk(tk.Tk):
         self.label1.place(x=0, y=296, width=100, height=30)
 
         self.optionmenu_drive = tk.OptionMenu(self, self.optionmenu_drive_var, *folder_drive)
-        self.optionmenu_drive.place(x=85, y=296, width=150, height=28)
+        self.optionmenu_drive.place(x=100, y=296, width=135, height=28)
         ToolTip(self.optionmenu_drive, "Select standard GOG install paths.")
 
         self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
@@ -380,27 +480,53 @@ class first_disk(tk.Tk):
         self.label3.place(x=244, y=296, width=40, height=30)
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=190, y=375, width=96, height=32)
+        self.button_close.place(x=197, y=455, width=90, height=32)
         ToolTip(self.button_close, "End program.")
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=375, width=96, height=32)
+        self.button_start.place(x=294, y=455, width=90, height=32)
         ToolTip(self.button_start, "Start installation.")
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open(script_folder + "\\image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(os.path.join(script_folder, "image.png")).resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=330, width=80, height=30)
+        self.label8.place(x=0, y=420, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
-        self.label_status_output.place(x=85, y=335, width=300, height=30)
+        self.label_status_output.place(x=100, y=420, width=285, height=30)
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=85, y=375, width=96, height=32)
+        self.button_reset.place(x=100, y=455, width=90, height=32)
         ToolTip(self.button_reset, "Reset custom game location.")
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=335, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=335, width=285, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=365, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=365, width=285, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=395, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=395, width=285, height=20)
+
+
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -419,29 +545,51 @@ class second_disk(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x375")
+        self.geometry("410x455")
         self.update_idletasks()
-        self.geometry(
-            f"+{(self.winfo_screenwidth() - 410) // 2}"
-            f"+{(self.winfo_screenheight() - 420) // 2}"
-        )
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=182, y=330, width=96, height=32)
+        self.button_close.place(x=182, y=415, width=96, height=32)
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=330, width=96, height=32)
+        self.button_start.place(x=294, y=415, width=96, height=32)
 
         # Kept on self, or Python garbage-collects it and the image goes blank.
-        self.image1_image = ImageTk.PhotoImage(Image.open(script_folder + "\\image.png").resize((370, 277)))
+        self.image1_image = ImageTk.PhotoImage(Image.open(os.path.join(script_folder, "image.png")).resize((370, 277)))
         self.image1 = tk.Label(self, image=self.image1_image)
         self.image1.place(x=20, y=10, width=370, height=277)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=296, width=80, height=30)
+        self.label8.place(x=0, y=380, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
-        self.label_status_output.place(x=70, y=296, width=320, height=30)
+        self.label_status_output.place(x=100, y=380, width=290, height=30)
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=295, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=295, width=290, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=325, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=325, width=290, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=355, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=355, width=290, height=20)
+
+
 
     def on_button_close(self):
         abort()
@@ -454,7 +602,7 @@ class first_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x150")
+        self.geometry("410x230")
 
         self.optionmenu_drive_var = tk.StringVar()
         self.optionmenu_drive_var.set(folder_drive[0])
@@ -463,7 +611,7 @@ class first_disk_no_image(tk.Tk):
         self.label1.place(x=0, y=25, width=100, height=30)
 
         self.optionmenu_drive = tk.OptionMenu(self, self.optionmenu_drive_var, *folder_drive)
-        self.optionmenu_drive.place(x=85, y=25, width=150, height=28)
+        self.optionmenu_drive.place(x=100, y=25, width=135, height=28)
         ToolTip(self.optionmenu_drive, "Select standard GOG install paths.")
 
         self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
@@ -474,22 +622,47 @@ class first_disk_no_image(tk.Tk):
         self.label3.place(x=244, y=25, width=40, height=30)
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=190, y=105, width=96, height=32)
+        self.button_close.place(x=197, y=185, width=90, height=32)
         ToolTip(self.button_close, "End program.")
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=105, width=96, height=32)
+        self.button_start.place(x=294, y=185, width=90, height=32)
         ToolTip(self.button_start, "Start installation.")
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=65, width=80, height=30)
+        self.label8.place(x=0, y=145, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="label", bg="#ffffff")
-        self.label_status_output.place(x=85, y=65, width=300, height=30)
+        self.label_status_output.place(x=100, y=150, width=285, height=30)
 
         self.button_reset = tk.Button(self, text="Reset", command=self.on_button_reset)
-        self.button_reset.place(x=85, y=105, width=96, height=32)
+        self.button_reset.place(x=100, y=185, width=90, height=32)
         ToolTip(self.button_reset, "Reset game location.")
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=65, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=65, width=285, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=95, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=95, width=285, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=125, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=125, width=285, height=20)
+
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -508,24 +681,46 @@ class second_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.title(f"{game_name} installer")
-        self.geometry("410x105")
+        self.geometry("410x185")
         self.update_idletasks()
-        self.geometry(
-            f"+{(self.winfo_screenwidth() - 410) // 2}"
-            f"+{(self.winfo_screenheight() - 105) // 2}"
-        )
 
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
-        self.button_close.place(x=182, y=65, width=96, height=32)
+        self.button_close.place(x=182, y=145, width=96, height=32)
 
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
-        self.button_start.place(x=294, y=65, width=96, height=32)
+        self.button_start.place(x=294, y=145, width=96, height=32)
 
         self.label8 = tk.Label(self, text="Status")
-        self.label8.place(x=0, y=25, width=80, height=30)
+        self.label8.place(x=0, y=110, width=80, height=30)
 
         self.label_status_output = tk.Label(self, text="Label", bg="#ffffff")
-        self.label_status_output.place(x=70, y=25, width=320, height=30)
+        self.label_status_output.place(x=100, y=110, width=290, height=30)
+
+        ###########################################################################
+        # Progress bars
+        ###########################################################################
+        self.label9 = tk.Label(self, text="Zip progress")
+        self.label9.place(x=0, y=25, width=90, height=26)
+        self.zip_progress = tk.IntVar()
+        self.progressbar_zip = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                               variable=self.zip_progress)
+        self.progressbar_zip.place(x=100, y=25, width=290, height=20)
+
+        self.label10 = tk.Label(self, text="Disc progress")
+        self.label10.place(x=0, y=55, width=90, height=26)
+        self.disc_progress = tk.IntVar()
+        self.progressbar_disc = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.disc_progress)
+        self.progressbar_disc.place(x=100, y=55, width=290, height=20)
+
+        self.label11 = tk.Label(self, text="Game progress")
+        self.label11.place(x=0, y=85, width=90, height=26)
+        self.game_progress = tk.IntVar()
+        self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate",
+                                                variable=self.game_progress)
+        self.progressbar_game.place(x=100, y=85, width=290, height=20)
+
+
 
     def on_button_close(self):
         abort()
@@ -549,13 +744,14 @@ new_disc = True
 running = True
 
 # Read the configs that were created by setup.exe and the config from the disc
-setup_config_file = script_folder + "\\setup_config.txt"
+setup_config_file = os.path.join(script_folder, "setup_config.txt")
 setup_config = read_config(setup_config_file)
 
-disc_drive = argument_of(setup_config, "disc_drive")  # drive letter of disc drive, where setup was started from
+disc_drive = f"{argument_of(setup_config, "disc_drive")}:\\"  # drive letter of disc drive, where setup was started from
 
-data_folder = disc_drive + ":\\data"  # where the compressed game data lies
-config_file = data_folder + "\\config.txt"
+data_folder = os.path.join(disc_drive, "data")  # where the compressed game data lies
+print(data_folder)
+config_file = os.path.join(data_folder, "config.txt")
 config = read_config(config_file)
 print(config)
 
@@ -564,10 +760,13 @@ print(config)
 
 cover_image = cover_image_check(script_folder)
 game_name = argument_of(setup_config,"game_name")
+game_size = int(argument_of(config, "game_size"))
+game_size_part = int(argument_of(setup_config, "game_progress"))
+
 
 drives = get_drives()  # get the HDDs installed on the computer
 folder_drive, folder_path = get_targets(drives, src, home_src)
-print(folder_path)
+print(folder_drive, folder_path)
 
 disc_number = int(argument_of(config, "disc_number"))
 if disc_number > 0:
@@ -577,6 +776,7 @@ if disc_number > 0:
 
 
 if __name__ == "__main__":
+
 
     while running:
         if new_disc:
