@@ -110,6 +110,7 @@ def cover_image_check(folder):
 
 def abort():
     global running
+    tray_control(disc_drive, "close")
     app.destroy()  # schließt Programm und Fenster
     running = False
 
@@ -245,6 +246,7 @@ def unzip():
         if argument_of(config, "last_disc") == "1":
             tray_control(disc_drive, "open")
             app.label_status_output["text"] = "All files extracted."
+            tray_control(disc_drive, "open")
             shutil.rmtree(script_folder, onerror=onerror)
             app.game_progress.set(100)
             app.button_start.configure(state=tk.DISABLED)
