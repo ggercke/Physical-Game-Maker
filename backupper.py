@@ -124,6 +124,7 @@ def select_cover_image():
 
 def select_icon():
     # to select the disc icon of the installer discs
+    # help from Google Gemini for the different icon sizes
 
     global custom_icon
 
@@ -139,7 +140,17 @@ def select_icon():
         shutil.copyfile(disc_icon_path, os.path.join(home_path, resource_folder,
                                                        f"icon_raw{filetype}"))  # copies and renames the file into image.jpg or image.png
 
-        img = Image.open(os.path.join(home_path, resource_folder, f"icon_raw{filetype}"))
+        img = Image.open(os.path.join(home_path, resource_folder, f"icon_raw{filetype}")).convert("RGBA")
+
+        icon_sizes = [
+            (16, 16),
+            (24, 24),
+            (32, 32),
+            (48, 48),
+            (64, 64),
+            (128, 128),
+            (256, 256),
+        ]
 
         # Maximal height and width of th image, almost 4:3, but a few pixels wider, to better fit in
         max_image_size = (96, 96)
@@ -147,7 +158,7 @@ def select_icon():
         # thumbnail() keeps the aspect ratio
         img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
         # save the copied and resized image
-        img.save(os.path.join(home_path, resource_folder, "icon.ico"))
+        img.save(os.path.join(home_path, resource_folder, "icon.ico"), format="ICO", sizes=icon_sizes)
         os.remove(os.path.join(home_path, resource_folder, f"icon_raw{filetype}"))
 
         app.image2_image = ImageTk.PhotoImage(
@@ -158,7 +169,7 @@ def select_icon():
 
 def check_3rd_party_tools(app_instance):
     # checks, if all the required tools are present in the resources folder
-    global unzipper_space
+    global unzipper_space_programs
 
     files = os.listdir(os.path.join(home_path, resource_folder))
     #print(files)
@@ -176,7 +187,7 @@ def check_3rd_party_tools(app_instance):
         app_instance.update()
     else:
         print("Required 3rd party tools found!")
-        unzipper_space = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) + 250000  # space required for unzipper, 7zip, image.png and config
+        unzipper_space_programs = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) # space required for unzipper, 7zip, image.png and config
 
 def check_drive():
     #
@@ -198,6 +209,8 @@ def check_drive():
     global source_folder
     global game_size
     global game_name
+    global unzipper_space_programs
+    global unzipper_space_images
 
 
     temp_drive = f"{app.optionmenu_TEMP_var.get()}:"
@@ -207,15 +220,17 @@ def check_drive():
     config_file = os.path.join(temp_folder, data_folder, "config.txt")
     zip_name = os.path.join(temp_folder, data_folder, "disc")
 
-
-
+    if cover_image:
+        unzipper_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "image.png"))
+    if custom_icon:
+        unzipper_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "icon.ico"))
     file_too_big = False
 
     #print(home_drive)
     if disc_number == 0:
-        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space - setup_space
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space_programs - unzipper_space_images - setup_space
     else:
-        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space -unzipper_space_images
 
     free_space = shutil.disk_usage(temp_drive)[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
 
@@ -983,10 +998,11 @@ resource_folder = "resources"
 
 #check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
-unzipper_space = 0
+unzipper_space_programs = 0
+unzipper_space_images = 0
 setup_space = os.path.getsize(os.path.join(home_path, resource_folder, "setup.exe"))
 
-print(unzipper_space, setup_space)
+print(unzipper_space_programs, setup_space)
 
 HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
 # define temporary folders to store files that should be written to disc
