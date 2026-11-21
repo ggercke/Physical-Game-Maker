@@ -119,15 +119,64 @@ def select_cover_image():
 
         app.image1_image = ImageTk.PhotoImage(Image.open(os.path.join(home_path, resource_folder, "image.png")).resize((160, 120)))
         app.image1 = tk.Label(app, image=app.image1_image)
-        app.image1.place(x=100, y=152, width=160, height=120)
+        app.image1.place(x=100, y=106, width=160, height=120)
         app.update()
 
-def check_3rd_party_tools(): ######### ADD CHECK FOR ICON
+def select_icon():
+    # to select the disc icon of the installer discs
+
+    global custom_icon
+
+    disc_icon_path = filedialog.askopenfilename(filetypes=(("Image files", ("*.png", "*.jpg", "*.ico")), ("All Files", "*.*")))
+    if f"{resource_folder}/icon.ico" in os.listdir(home_path):  # clean up any residual icon.ico from previous runs
+        os.remove(f"{resource_folder}/icon.ico")
+
+    if disc_icon_path:
+        custom_icon = True
+        print(disc_icon_path)
+        filetype = os.path.splitext(disc_icon_path)[1]
+        print(filetype)
+        shutil.copyfile(disc_icon_path, os.path.join(home_path, resource_folder,
+                                                       f"icon_raw{filetype}"))  # copies and renames the file into image.jpg or image.png
+
+        img = Image.open(os.path.join(home_path, resource_folder, f"icon_raw{filetype}"))
+
+        # Maximal height and width of th image, almost 4:3, but a few pixels wider, to better fit in
+        max_image_size = (96, 96)
+
+        # thumbnail() keeps the aspect ratio
+        img.thumbnail(max_image_size, Image.Resampling.LANCZOS)
+        # save the copied and resized image
+        img.save(os.path.join(home_path, resource_folder, "icon.ico"))
+        os.remove(os.path.join(home_path, resource_folder, f"icon_raw{filetype}"))
+
+        app.image2_image = ImageTk.PhotoImage(
+            Image.open(os.path.join(home_path, resource_folder, "icon.ico")).resize((96 ,96)))
+        app.image2 = tk.Label(app, image=app.image2_image)
+        app.image2.place(x=290, y=106, width=96, height=96)
+        app.update()
+
+def check_3rd_party_tools(app_instance):
+    # checks, if all the required tools are present in the resources folder
+    global unzipper_space
+
     files = os.listdir(os.path.join(home_path, resource_folder))
-    if not "7z.exe" in files and not "ImgBurn.exe" in files and not "unzipper.exe" in files:
-        print("Required tool 7zip, Imageburn or unzipper missing - aborting")
-        quit()
-    else: print("Required 3rd party tools found!")
+    #print(files)
+    if not "7z.exe" in files or not "ImgBurn.exe" in files or not "unzipper.exe" in files or not "PGMicon.ico" in files:
+        app_instance.label_status_output.config(text = "Required tool 7zip, Imageburn, unzipper or default icon missing.", bg="#fdcc0d")
+        app_instance.button_start.config(state=tk.DISABLED)
+        app_instance.button_reset.config(state=tk.DISABLED)
+        app_instance.optionmenu_game.config(state=tk.DISABLED)
+        app_instance.optionmenu_disks.config(state=tk.DISABLED)
+        app_instance.optionmenu_ODD.config(state=tk.DISABLED)
+        app_instance.optionmenu_temp.config(state=tk.DISABLED)
+        app_instance.button_select_image.config(state=tk.DISABLED)
+        app_instance.button_select_icon.config(state=tk.DISABLED)
+        app_instance.button_close.config(bg="#fdcc0d")
+        app_instance.update()
+    else:
+        print("Required 3rd party tools found!")
+        unzipper_space = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) + 250000  # space required for unzipper, 7zip, image.png and config
 
 def check_drive():
     #
@@ -252,8 +301,12 @@ def abort():
     tray_control(drive_letter, "close")
     if os.path.isdir(temp_folder):  # only remove temp folder and not recreate it, like clear_temp() would do
         shutil.rmtree(temp_folder)
-    if cover_image:
+    # delete installer cover image and disc icon, if they exist
+    if os.path.isfile(os.path.join(home_path, resource_folder, "image.png")):
         os.remove(os.path.join(home_path, resource_folder, "image.png"))
+    if os.path.isfile(os.path.join(home_path, resource_folder, "icon.ico")):
+        os.remove(os.path.join(home_path, resource_folder, "icon.ico"))
+
     app.destroy()    # schließt Programm und Fenster
 
 def reset(scope):
@@ -277,8 +330,10 @@ def reset(scope):
     if f"{resource_folder}/image.png" in os.listdir(home_path): # clean up any residual image.png from previous runs
         os.remove(f"{resource_folder}/image.png")
     if scope in ["all", "image"]:
-        app.image1 = tk.Label(app, text="no_image_selected")
-        app.image1.place(x=100, y=152, width=160, height=120)
+        app.image1 = tk.Label(app, text="no_image_selected", width=160, height=120, bg="#ffffff")
+        app.image1.place(x=100, y=106, width=160, height=120)
+        app.image1 = tk.Label(app, text="no_icon_selected", width=96, height=96, bg="#ffffff")
+        app.image1.place(x=290, y=106, width=96, height=96)
     if scope in ["all", "game"]:
         app.optionmenu_game_var.set("Select")
         app.label_status_output["text"] = "Choose game and disc size"
@@ -432,8 +487,6 @@ def onerror(func, path, exc_info):
         func(path)
     else:
         raise
-
-
 
 
 def append_to_config(config_file,config_argument, config_value):
@@ -623,7 +676,12 @@ def build_disc():
     if cover_image:
         shutil.copy(os.path.join(home_path, resource_folder, "image.png"),os.path.join(temp_folder, data_folder, "image.png"))
 
-    shutil.copy(os.path.join(home_path, resource_folder, "PGMicon.ico"), os.path.join(temp_folder, data_folder, "icon.ico"))
+    if custom_icon:
+        shutil.copy(os.path.join(home_path, resource_folder, "icon.ico"),
+                    os.path.join(temp_folder, data_folder))
+    else:
+        shutil.copy(os.path.join(home_path, resource_folder, "PGMicon.ico"), os.path.join(temp_folder, data_folder, "icon.ico"))
+
     burn_files = f"{os.path.join(home_path, resource_folder, "setup.exe")}|{os.path.join(temp_folder, "autorun.inf")}"
     burn_files += f"|{os.path.join(temp_folder, data_folder)}"
     print(burn_files)
@@ -764,14 +822,14 @@ class main_window(tk.Tk):
         self.label1.place(x=0, y=30, width=100, height=30)
 
         self.optionmenu_game = tk.OptionMenu(self, self.optionmenu_game_var, "Select", *games[0])
-        self.optionmenu_game.place(x=100, y=32, width=150, height=28)
+        self.optionmenu_game.place(x=100, y=30, width=150, height=28)
         ToolTip(self.optionmenu_game, "Select game from standard GOG install paths.")
 
         self.label2 = tk.Label(self, text="Disc size")
-        self.label2.place(x=0, y=67, width=80, height=30)
+        self.label2.place(x=0, y=68, width=80, height=30)
 
         self.button_search_folder = tk.Button(self, text="Search folder", command=self.on_button_search_folder)
-        self.button_search_folder.place(x=286, y=28, width=96, height=30)
+        self.button_search_folder.place(x=290, y=28, width=96, height=30)
         ToolTip(self.button_search_folder, "Select custom install location.")
 
         self.label3 = tk.Label(self, text="or")
@@ -782,17 +840,17 @@ class main_window(tk.Tk):
         ToolTip(self.optionmenu_disks, "Select maximal capacity of optical media to use.")
         # Select optical disk drive
         self.optionmenu_ODD = tk.OptionMenu(self, self.optionmenu_ODD_var, *ODD)
-        self.optionmenu_ODD.place(x=100, y=110, width=150, height=30)
+        self.optionmenu_ODD.place(x=290, y=68, width=70, height=30)
         ToolTip(self.optionmenu_ODD, "Select disc drive to use.")
 
-        self.label4 = tk.Label(self, text="Disc drive")
-        self.label4.place(x=0, y=108, width=80, height=30)
+        self.label4 = tk.Label(self, text="drive")
+        self.label4.place(x=250, y=68, width=40, height=30)
 
         self.label5 = tk.Label(self, text="Temp. drive")
         self.label5.place(x=0, y=413, width=80, height=30)
 
-        self.optionmenu_temp = tk.OptionMenu(self, self.optionmenu_TEMP_var, "Select", *HDD)
-        self.optionmenu_temp.place(x=80, y=413, width=100, height=30)
+        self.optionmenu_temp = tk.OptionMenu(self, self.optionmenu_TEMP_var,  *HDD)
+        self.optionmenu_temp.place(x=100, y=413, width=70, height=30)
         ToolTip(self.optionmenu_temp, "Select drive to store temporary files on.\nNeeds to be bigger than selected optical dic size.\nDrive with most free space already selected.")
 
         ###########################################################################
@@ -811,21 +869,37 @@ class main_window(tk.Tk):
         self.button_reset.place(x=190, y=413, width=96, height=30)
         ToolTip(self.button_reset, "Reset custom game location and cover image.")
 
-        # Kept on self, or Python garbage-collects it and the image goes blank.
         if cover_image:
             self.image1_image = ImageTk.PhotoImage(Image.open("image_test.png").resize((160, 120)))
             self.image1 = tk.Label(self, image=self.image1_image)
         else:
-            self.image1 = tk.Label(self, text="no_image_selected")
+            self.image1 = tk.Label(self, text="no_image_selected", width=160, height=120, bg="#ffffff")
 
-        self.image1.place(x=100, y=152, width=160, height=120)
+        self.image1.place(x=100, y=106, width=160, height=120)
 
         self.button_select_image = tk.Button(self, text="Select image", command=self.on_button_select_image)
-        self.button_select_image.place(x=286, y=148, width=96, height=30)
+        self.button_select_image.place(x=100, y=236, width=96, height=30)
         ToolTip(self.button_select_image, "Select cover image or artwork \n to show during installation")
 
         self.label7 = tk.Label(self, text="Installer image")
-        self.label7.place(x=10, y=152, width=90, height=26)
+        self.label7.place(x=10, y=106, width=90, height=26)
+
+        if custom_icon:
+            self.image2_image = ImageTk.PhotoImage(Image.open("image_test.png").resize((96, 96)))
+            self.image2 = tk.Label(self, image=self.image1_image)
+        else:
+            self.image2 = tk.Label(self, text="no_icon_selected", width=160, height=120, bg="#ffffff")
+
+        self.image2.place(x=290, y=106, width=96, height=96)
+
+        self.button_select_image = tk.Button(self, text="Select image", command=self.on_button_select_image)
+        self.button_select_image.place(x=100, y=236, width=96, height=30)
+        ToolTip(self.button_select_image, "Select cover image or artwork \n to show during installation")
+
+        self.button_select_icon = tk.Button(self, text="Select icon", command=self.on_button_select_icon)
+        self.button_select_icon.place(x=290, y=236, width=96, height=30)
+        ToolTip(self.button_select_icon, "Select disc icon of installation discs.")
+
 
         self.label8 = tk.Label(self, text="Status")
         self.label8.place(x=0, y=373, width=90, height=26)
@@ -854,6 +928,8 @@ class main_window(tk.Tk):
         self.progressbar_game = ttk.Progressbar(self, orient="horizontal", mode="determinate", variable=self.game_progress)
         self.progressbar_game.place(x=100, y=350, width=410, height=20)
 
+        self.after(100, lambda:check_3rd_party_tools(self))  # Check if 7zip and Imageburn are present in script folder
+
 
     def on_button_search_folder(self):
         alt_game_dir()
@@ -870,7 +946,8 @@ class main_window(tk.Tk):
     def on_button_select_image(self):
         select_cover_image()
 
-
+    def on_button_select_icon(self):
+        select_icon()
 
 #########################################
 #cd = 700 * 1024 * 1024
@@ -897,15 +974,16 @@ game_name = ""
 game_size = ""
 alt_game_path = False  # For alternative game paths or non-GOG games
 cover_image = False
+custom_icon = False
 
 src = "GOG Games"  # the both standard installation paths for GOG games
 home_src = "Program Files (x86)\\GOG Galaxy\\Games"
 source_folder = ''
 resource_folder = "resources"
 
-check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
+#check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
-unzipper_space = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) + 250000  # space required for unzipper, 7zip, image.png and config
+unzipper_space = 0
 setup_space = os.path.getsize(os.path.join(home_path, resource_folder, "setup.exe"))
 
 print(unzipper_space, setup_space)
