@@ -169,12 +169,12 @@ def select_icon():
 
 def check_3rd_party_tools(app_instance):
     # checks, if all the required tools are present in the resources folder
-    global unzipper_space_programs
+    global setup_space_programs
 
     files = os.listdir(os.path.join(home_path, resource_folder))
     #print(files)
-    if not "7z.exe" in files or not "ImgBurn.exe" in files or not "unzipper.exe" in files or not "PGMicon.ico" in files:
-        app_instance.label_status_output.config(text = "Required tool 7zip, Imageburn, unzipper or default icon missing.", bg="#fdcc0d")
+    if not "7z.exe" in files or not "ImgBurn.exe" in files or not "PGMicon.ico" in files:
+        app_instance.label_status_output.config(text="Required tool 7zip, Imageburn, setup or default icon missing.", bg="#fdcc0d")
         app_instance.button_start.config(state=tk.DISABLED)
         app_instance.button_reset.config(state=tk.DISABLED)
         app_instance.optionmenu_game.config(state=tk.DISABLED)
@@ -187,7 +187,7 @@ def check_3rd_party_tools(app_instance):
         app_instance.update()
     else:
         print("Required 3rd party tools found!")
-        unzipper_space_programs = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "unzipper.exe")) # space required for unzipper, 7zip, image.png and config
+        setup_space_programs = os.path.getsize(os.path.join(home_path, resource_folder, "7z.exe")) + os.path.getsize(os.path.join(home_path, resource_folder, "setup.exe")) # space required for setup, 7zip, image.png and config
 
 def check_drive():
     #
@@ -209,8 +209,8 @@ def check_drive():
     global source_folder
     global game_size
     global game_name
-    global unzipper_space_programs
-    global unzipper_space_images
+    global setup_space_programs
+    global setup_space_images
 
 
     temp_drive = f"{app.optionmenu_TEMP_var.get()}:"
@@ -221,18 +221,18 @@ def check_drive():
     zip_name = os.path.join(temp_folder, data_folder, "disc")
 
     if cover_image:
-        unzipper_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "image.png"))
+        setup_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "image.png"))
     if custom_icon:
-        unzipper_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "icon.ico"))
+        setup_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "icon.ico"))
     file_too_big = False
 
     #print(home_drive)
     if disc_number == 0:
-        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - unzipper_space_programs - unzipper_space_images - setup_space
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space_programs - setup_space_images - setup_space
     else:
-        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space -unzipper_space_images
+        disc_size = disc_sizes[discs.index(app.optionmenu_disks_var.get())] - setup_space -setup_space_images
 
-    free_space = shutil.disk_usage(temp_drive)[2]  # freier Speicherplatz auf Laufwerk, wichtig für tem_disc Ordner
+    free_space = shutil.disk_usage(temp_drive)[2]  # free space on drive, important for temp folder
 
     if not alt_game_path:  # Read game directory from dropdown menu instead of folder selection dialogue
         source_folder = os.path.dirname(games[1][games[0].index(app.optionmenu_game_var.get())])
@@ -657,7 +657,7 @@ def zip_listed_tree( files, sizes, zip_name, disc_size, disc_number):
         app.disc_progress.set(disc_percent)
         app.update()
 
-        uncompressed_size_of_disc += disc_size - used_space  # total amount of game data, that is stored on this disc. Needed for progressbar in unzipper.
+        uncompressed_size_of_disc += disc_size - used_space  # total amount of game data, that is stored on this disc. Needed for progressbar in setup.
         used_space = used_space + zipped_size
 
     disc_full = True
@@ -685,7 +685,6 @@ def build_disc():
     tray_control(drive_letter, "close")
     print(disc_number)
     if disc_number == 0:
-        shutil.copy(os.path.join(home_path, resource_folder, "unzipper.exe"), os.path.join(temp_folder, data_folder))
         shutil.copy(os.path.join(home_path, resource_folder, "7z.exe"), os.path.join(temp_folder, data_folder))
 
     if cover_image:
@@ -758,7 +757,7 @@ def new_disc():
     elif len(files) == 0:
         #app.button_start.configure(text="End program", command=abort)
         app.label_status_output["text"] = "All files zipped and burnt :-)"
-        app.button_close.configure(state=tk.ACTIVE)
+        app.button_close.configure(state=tk.ACTIVE, bg="#fdcc0d")
         app.update()
 
 #########################################
@@ -998,11 +997,11 @@ resource_folder = "resources"
 
 #check_3rd_party_tools()  # Check if 7zip and Imageburn are present in script folder
 
-unzipper_space_programs = 0
-unzipper_space_images = 0
+setup_space_programs = 0
+setup_space_images = 0
 setup_space = os.path.getsize(os.path.join(home_path, resource_folder, "setup.exe"))
 
-print(unzipper_space_programs, setup_space)
+print(setup_space_programs, setup_space)
 
 HDD, ODD = get_drives()  # storage drives and optical drives, network drives excluded
 # define temporary folders to store files that should be written to disc
