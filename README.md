@@ -35,6 +35,11 @@ Otherwise you will get a warning about missing dependencies.
 
 <img width="522" height="492" alt="error1" src="https://github.com/user-attachments/assets/f244a931-8b47-41a4-a9a9-b78c1dc3fc71" />
 
+## Issues
+Issues /ideas for coming releases: 
+- If the backupper tool is closed mid run, you can't resume from your last state, so an optical disk will be wasted - create a progress file log.
+- Cover image might be a little bit squished - improve format and dimensions.
+- Setup.exe made from python is about 13mb - way to large, compared to actual installers, especially on CDs - maybe port the setup to C++ with win32 API GUI
 
 ## Development and use of AI
 I originally wrote the program fully by hand in 2024 or so. I was inspired by a similar project on GitHub, that splitted a folder onto several discs, but that was only for Linux and did not use any compression.
