@@ -235,9 +235,9 @@ def unzip():
             if ".7z" in file:  # To prevent error on e.g. image.png
                 i += 1
                 if disc_number == 0:  # To correct the number of displayed filed progress. Don't count the resource files.
-                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-3)
+                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-4)
                 else:
-                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-1)
+                    app.label_status_output["text"] = "Unzipping " + str(i) + "/" + str(n-2)
                 app.update()
                 #print("Unzipping " + os.path.join(data_folder, file))
                 zip_commandline(data_folder, file)
