@@ -1,5 +1,5 @@
 # Physical Game Maker by ggercke
-# version 0.9.2
+# version 1.0
 # Original code self developed, now improved and expanded with help of ChatGPT and Google Gemini (help annotated in functions)
 #
 
