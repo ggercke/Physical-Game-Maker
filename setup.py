@@ -11,6 +11,7 @@ from tkinter import ttk
 import tempfile
 import sys
 import stat
+from time import sleep
 # Designed with https://visualtkinter.com - paste this file into File > Import there to edit it visually
 
 
@@ -111,8 +112,12 @@ def cover_image_check(folder):
 def abort():
     global running
     tray_control(disc_drive, "close")
-    app.destroy()  # schließt Programm und Fenster
     running = False
+
+    app.quit()
+    app.destroy()
+    sys.exit(0)
+
 
 def tray_control(laufwerk="D", aktion="open"):
     # Opens or closes the drive tray
@@ -196,6 +201,20 @@ def tray_control(laufwerk="D", aktion="open"):
     finally:
         kernel32.CloseHandle(handle)
 
+
+def make_desktop_shortcut(target_path, game):
+    desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+    shortcut_path = os.path.join(desktop, f"{game}.lnk")
+
+    ps_command = (
+        f'$ws = New-Object -ComObject WScript.Shell; '
+        f'$s = $ws.CreateShortcut("{shortcut_path}"); '
+        f'$s.TargetPath = "{target_path}"; '
+        f'$s.Save()'
+    )
+
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps_command], check=True)
+
 #######################################################################################################################
 # for initial setup
 
@@ -251,6 +270,24 @@ def start_unzipper(files):
             app.button_start.configure(text="Close", command=app.destroy)
             app.update()
 #######################################################################################################################
+def start_cleanup():
+    subprocess.Popen([os.path.join(disc_drive, "setup.exe"), "-c"],cwd=disc_drive)  # start the unzipper for cleanup
+    app.quit()
+    app.destroy()
+    sys.exit(0)
+
+def cleanup_temp():
+    temp_dir = tempfile.gettempdir()
+    temp = os.path.join(temp_dir, "Physical_Game_Maker_Installer")
+    if os.path.isdir(temp):
+        shutil.rmtree(temp, onerror=onerror)
+        print("Removed installer folder from temp.")
+        app.label["text"] = "Cleaned up temporary files."
+        app.button_start.configure(text="Close", command=abort, state=tk.ACTIVE)
+        app.update()
+
+
+#######################################################################################################################
 def get_dir_size(path='.'):
     # gets the size of a file tree
     # from https://github.com/nkmk/python-snippets/blob/4da666fe6346a47e53d6728e0112378940cb5b74/notebook/os_path_getsize.py#L6-L17
@@ -297,13 +334,15 @@ def unzip():
 
 
         if argument_of(config, "last_disc") == "1":
+            print("open drive")
             tray_control(disc_drive, "open")
             app.label_status_output["text"] = "All files extracted."
-            tray_control(disc_drive, "open")
-            shutil.rmtree(script_folder, onerror=onerror)
+
             app.game_progress.set(100)
             app.button_start.configure(state=tk.DISABLED)
             app.update()
+            make_desktop_shortcut(os.path.join(target_folder, game_name, exe_path), game_name)
+            start_cleanup()
 
         else:
             tray_control(disc_drive, "open")
@@ -524,6 +563,22 @@ class setup(tk.Tk):
     def on_button_start(self):
         check_start()
 
+class cleanup(tk.Tk):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title("Cleanup")
+        self.geometry("230x150")
+
+        self.label = tk.Label(self, text="Cleaning up temporary files..")
+        self.label.place(x=15, y=15, width=200, height=90)
+
+        self.button_start = tk.Button(self, text="Close", command=abort, state=tk.DISABLED)
+        ToolTip(self.button_start, "Close programm and close drive tray.")
+        self.button_start.place(x=67, y=100, width=96, height=32)
+
+        # 2. Pass the reference to an external function (e.g., after 3 seconds)
+        self.after(3000, lambda: cleanup_temp())
 
 class first_disk(tk.Tk):
 
@@ -610,7 +665,6 @@ class first_disk(tk.Tk):
     def on_button_reset(self):
         pass
 
-
 class second_disk(tk.Tk):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -666,7 +720,6 @@ class second_disk(tk.Tk):
 
     def on_button_start(self):
         unzip()
-
 
 class first_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
@@ -745,7 +798,6 @@ class first_disk_no_image(tk.Tk):
 
     def on_button_reset(self):
         reset()
-
 
 class second_disk_no_image(tk.Tk):
     def __init__(self, *args, **kwargs):
@@ -863,6 +915,7 @@ if __name__ == "__main__":
             game_name = argument_of(setup_config, "game_name")
             game_size = int(argument_of(config, "game_size"))
             game_size_part = int(argument_of(setup_config, "game_progress"))
+            exe_path = argument_of(config, "exe_path")
 
             drives = get_drives()  # get the HDDs installed on the computer
             folder_drive, folder_path = get_targets(drives, src, home_src)
@@ -895,4 +948,17 @@ if __name__ == "__main__":
                         app.label_status_output["text"] = "Continue installation."
 
                 new_disc = False
+
+    elif len(arg) == 2 and arg[1] == "-c":  # start the cleanup
+
+        temp_dir = tempfile.gettempdir()
+        script_folder = os.path.join(temp_dir, "Physical_Game_Maker_Installer")
+        if os.path.isdir(script_folder):
+            # Read the configs that were created by setup.exe and the config from the disc
+            setup_config_file = os.path.join(script_folder, "setup_config.txt")
+            setup_config = read_config(setup_config_file)
+            disc_drive = f"{argument_of(setup_config, "disc_drive")}:\\"  # drive letter of disc drive, where setup was started from
+
+            app = cleanup()
+
     app.mainloop()

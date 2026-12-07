@@ -9,12 +9,14 @@ import shutil
 import subprocess
 import os
 import re
+import sys
+
 import tkinter as tk
 from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 import stat
 
-testburn = "YES" # YES / NO  - put to NO for production
+testburn = "NO" # YES / NO  - put to NO for production
 
 #################################################
 def get_drives():
@@ -167,6 +169,47 @@ def select_icon():
         app.image2.place(x=290, y=106, width=96, height=96)
         app.update()
 
+def read_shortcut(shortcut_path):
+    # written by ChatGPT
+    command = f'''
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut("{shortcut_path}")
+    $shortcut.TargetPath
+    '''
+
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", command],
+        capture_output=True,
+        text=True
+    )
+
+    target_path = result.stdout.strip()
+    exe_name = os.path.basename(target_path)
+
+    return target_path, exe_name
+
+def search_game_exe(folder, game):
+    # locates the name of the games exe file, that is linked in the "Launch game xy" link shortcut from GOG
+    global game_exe
+    global source_folder
+
+    found_exe = False
+    for file in os.listdir(os.path.join(folder, game)):
+        #print(file)
+        if "Launch" in file:
+            game_exe = read_shortcut(os.path.join(folder, game, file))[1]
+            found_exe = True
+            break
+
+    if not found_exe:
+        process = game_exe_dialogue(app)
+        app.wait_window(process)
+
+    print(game_exe)
+
+
+
+
 def check_3rd_party_tools(app_instance):
     # checks, if all the required tools are present in the resources folder
     global setup_space_programs
@@ -220,6 +263,7 @@ def check_drive():
     config_file = os.path.join(temp_folder, data_folder, "config.txt")
     zip_name = os.path.join(temp_folder, data_folder, "disc")
 
+
     if cover_image:
         setup_space_images += os.path.getsize(os.path.join(home_path, resource_folder, "image.png"))
     if custom_icon:
@@ -240,7 +284,10 @@ def check_drive():
         game_name = app.optionmenu_game_var.get()
 
     os.chdir(source_folder)  # Change working directory in game directory --- IMPORTANT!
-    tree_folder =game_name
+    tree_folder = game_name
+
+    search_game_exe(source_folder, game_name)  # if the games exe is not detected through the GOG shortcut, open a selection window
+
 
     if free_space > disc_size and disc_size != '':
         clear_temp(temp_folder, data_folder)
@@ -322,7 +369,9 @@ def abort():
     if os.path.isfile(os.path.join(home_path, resource_folder, "icon.ico")):
         os.remove(os.path.join(home_path, resource_folder, "icon.ico"))
 
-    app.destroy()    # schließt Programm und Fenster
+    app.quit()
+    app.destroy()
+    sys.exit(0)
 
 def reset(scope):
     global drive_letter
@@ -502,7 +551,6 @@ def onerror(func, path, exc_info):
         func(path)
     else:
         raise
-
 
 def append_to_config(config_file,config_argument, config_value):
     file = open(config_file, "a")
@@ -707,7 +755,6 @@ def build_disc():
     app.button_start.configure(text="Continue", command=new_disc, state=tk.ACTIVE)
     app.button_close.configure(state=tk.ACTIVE)
     ToolTip(app.button_start,"Continue with packing and zipping the next disc.")
-    ToolTip(app.button_close, "Closes programm and deletes all temporary files.")
     app.update()
 
 def new_disc():
@@ -720,6 +767,7 @@ def new_disc():
     global disc_full
     global game_name
     global game_size
+    global game_exe
     global drive_letter
     app.button_start.configure(state=tk.DISABLED)  # so the process can't be messed up while running, keep previous text
     app.button_close.configure(state=tk.DISABLED)
@@ -731,6 +779,7 @@ def new_disc():
     append_to_config(config_file, "game_name", game_name)
     append_to_config(config_file, "game_size", game_size)
     append_to_config(config_file,"disc_number", disc_number)
+    append_to_config(config_file, "exe_path", game_exe)
 
     make_autorun()
     #print(files)
@@ -749,13 +798,13 @@ def new_disc():
         app.button_start.configure(text="Burn disc", command=build_disc, state=tk.ACTIVE)  # so the process can't be messed up while running
         app.button_close.configure(state=tk.ACTIVE)
         ToolTip(app.button_start, "Close the drive tray and start ImgBurn.")
-        ToolTip(app.button_close, "Closes programm and deletes all temporary files.")
         app.update()
 
         #burn_window()  # open secondary window for burning process
 
     elif len(files) == 0:
-        #app.button_start.configure(text="End program", command=abort)
+        app.button_start.configure(state=tk.DISABLED)
+        app.button_reset.configure(state=tk.DISABLED)
         app.label_status_output["text"] = "All files zipped and burnt :-)"
         app.button_close.configure(state=tk.ACTIVE, bg="#fdcc0d")
         app.update()
@@ -822,6 +871,7 @@ class main_window(tk.Tk):
             f"+{(self.winfo_screenwidth() - 520) // 2}"
             f"+{(self.winfo_screenheight() - 380) // 2}"
         )
+        self.protocol("WM_DELETE_WINDOW", self.close)  # Catches the "X" in the top right
 
         self.optionmenu_game_var = tk.StringVar()
         self.optionmenu_game_var.set("Select")
@@ -873,7 +923,7 @@ class main_window(tk.Tk):
         # End program
         self.button_close = tk.Button(self, text="Close", command=self.on_button_close)
         self.button_close.place(x=300, y=413, width=96, height=30)
-        ToolTip(self.button_close, "End program.")
+        ToolTip(self.button_close, "Closes programm and deletes all temporary files.")
         # Start file scan and packing
         self.button_start = tk.Button(self, text="Start", command=self.on_button_start)
         self.button_start.place(x=410, y=413, width=96, height=30)
@@ -963,6 +1013,44 @@ class main_window(tk.Tk):
     def on_button_select_icon(self):
         select_icon()
 
+    def close(self):
+        self.quit()  # Beendet die Tkinter-mainloop() sofort
+        self.destroy()  # Zerstört das Fenster und alle Widgets
+        sys.exit(0)  # Beendet den Python-Interpreter sauber
+
+class game_exe_dialogue(tk.Toplevel):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.title("Game Executable dialogue")
+        self.geometry("520x120")
+
+        # 1. Link to parent window (keeps it on top)
+        self.transient(parent)
+
+        # 2. Block all events to other windows
+        self.grab_set()
+
+        # Focus on the new window immediately
+        self.focus_set()
+
+        self.protocol("WM_DELETE_WINDOW", self.close)  # Catches the "X" in the top right
+
+        self.label1 = tk.Label(self, text="The game's executable could not be identified automatically, please select:", wraplength=480)
+        self.label1.place(x=20, y=20, width=480, height=30)
+
+        self.button1 = tk.Button(self, text="Select", command=self.on_button1)
+        self.button1.place(x=212, y=60, width=96, height=32)
+
+    def on_button1(self):
+        global game_exe
+        game_exe = filedialog.askopenfilename(filetypes=(("Executable", ("*.exe")), ("All Files", "*.*")))
+        game_exe = game_exe.split(source_folder)[1]
+
+        #print(game_exe)
+        self.destroy()
+
+    def close(self):
+        self.destroy()
 #########################################
 #cd = 700 * 1024 * 1024
 #dvd = 4.38 * 1024 * 1024 *
@@ -986,6 +1074,7 @@ large_file_sizes = []
 disc_full = False
 game_name = ""
 game_size = ""
+game_exe = ""
 alt_game_path = False  # For alternative game paths or non-GOG games
 cover_image = False
 custom_icon = False
