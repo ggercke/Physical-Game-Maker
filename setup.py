@@ -668,7 +668,7 @@ class first_disk(tk.Tk):
         check_drive()
 
     def on_button_reset(self):
-        pass
+        reset()
 
 class second_disk(tk.Tk):
     def __init__(self, *args, **kwargs):
